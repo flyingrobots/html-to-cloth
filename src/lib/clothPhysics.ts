@@ -330,6 +330,20 @@ export class ClothPhysics {
   }
 
   /**
+   * Poses the sheet: `pose` receives each free particle's position and may move it. Particles end
+   * at rest in the new pose (no velocity), and pinned particles are left alone.
+   */
+  reshape(pose: (position: THREE.Vector3) => void) {
+    this.wake()
+    for (const particle of this.particles) {
+      if (particle.pinned) continue
+      pose(particle.position)
+      particle.previous.copy(particle.position)
+    }
+    this.syncGeometry()
+  }
+
+  /**
    * Shoves the fabric along `force` around `point`. A non-zero `depth` also lifts it out of its
    * plane, so a pointer dragged across the cloth raises a ripple instead of only sliding it.
    */

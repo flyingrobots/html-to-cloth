@@ -58,7 +58,7 @@ describe('Sandbox scene loader', () => {
       clearSandboxObjects: () => {},
     }
 
-    loadSandboxScene('cloth-c1-settling', { controller, actions: null })
+    loadSandboxScene('cloth-c2-sleep-wake', { controller, actions: null })
 
     const mesh = added[0]
     const material = mesh.material as THREE.MeshBasicMaterial
@@ -68,7 +68,7 @@ describe('Sandbox scene loader', () => {
     // The mesh must not be offset from its particles, or the sleep circle is drawn elsewhere.
     expect(mesh.position.toArray()).toEqual([0, 0, 0])
     const circle = simSystem.getSnapshot().bodies[0]
-    // Oracle: the sheet spans y 0.1…1.1, so its circle is centred at 0.6.
+    // Oracle: the sheet hangs flat over y 0.1…1.1, so its circle is centred at 0.6.
     expect(circle.center.y).toBeCloseTo(0.6, 1)
   })
 

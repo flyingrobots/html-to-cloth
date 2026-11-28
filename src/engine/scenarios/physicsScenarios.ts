@@ -164,8 +164,12 @@ export const CR1_BOX = {
 /** Depth of the initial wrinkle that lets a flat sheet buckle out of its plane. */
 const SCENARIO_WRINKLE_DEPTH = 0.01
 
-/** How far the settling scene starts billowed toward the viewer, in metres. */
-const SETTLING_BILLOW_DEPTH = 0.3
+/** Height of the pinned top edge of a hanging sheet. */
+const HANGING_TOP_Y = 1.1
+/** How far the settling scene's sheet starts swung toward the viewer, in radians (about 55°). */
+const SETTLING_LIFT_ANGLE = 0.96
+/** Extra lift per metre across the sheet, in radians, so it does not swing as a flat board. */
+const SETTLING_LIFT_TWIST = 0.5
 /** Depth of the dent a gust or pointer leaves in the sleep/wake sheet, in metres. */
 const GUST_DEPTH = 0.12
 /** How long the sleep/wake sheet rests before a gust wakes it again. */
@@ -197,8 +201,15 @@ export function createClothScenario(
   switch (id) {
     case 'cloth-c1-settling': {
       const cloth = makeHangingSheet(ctx.three, 3)
-      // Start billowed out of its plane, as if a gust had just caught it.
-      cloth.poke(new ctx.three.Vector2(0.1, 0.4), SETTLING_BILLOW_DEPTH, 0.7)
+      // Start lifted toward the viewer like a flap swung about its pinned edge, one side a little
+      // higher than the other, as if a gust had just caught it. Rotating each column keeps the
+      // fabric unstretched, so on release it swings back instead of snapping.
+      cloth.reshape((position) => {
+        const below = HANGING_TOP_Y - position.y
+        const angle = SETTLING_LIFT_ANGLE + SETTLING_LIFT_TWIST * position.x
+        position.y = HANGING_TOP_Y - below * Math.cos(angle)
+        position.z = below * Math.sin(angle)
+      })
 
       const step = (dt: number) => {
         cloth.update(dt)

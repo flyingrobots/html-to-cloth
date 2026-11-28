@@ -299,4 +299,27 @@ describe('ClothPhysics fabric behaviour', () => {
     expect(maxAbsZ(a)).toBeGreaterThan(0)
     expect(a.getVertexPositions()).toEqual(b.getVertexPositions())
   })
+
+  it('reshape poses the free particles and leaves pins where they are', () => {
+    const cloth = makeCloth(4)
+    cloth.pinTopEdge()
+
+    cloth.reshape((position) => position.setZ(0.25))
+
+    const posed = cloth.getVertexPositions()
+    expect(posed.filter((p) => p.z === 0.25)).toHaveLength(20)
+    expect(posed.filter((p) => p.z === 0 && p.y === 0.5)).toHaveLength(5)
+  })
+
+  it('reshape leaves the sheet at rest in its new pose', () => {
+    const cloth = makeCloth(4)
+    cloth.setGravity(new THREE.Vector3(0, 0, 0))
+
+    cloth.reshape((position) => position.setZ(0.25))
+    run(cloth, 10)
+
+    // Oracle: the whole sheet moved together, so nothing is stretched; with no gravity and no
+    // velocity it must stay exactly where it was put.
+    expect(cloth.getVertexPositions().every((p) => p.z === 0.25)).toBe(true)
+  })
 })

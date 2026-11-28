@@ -31,10 +31,22 @@ const runUntilAsleep = (cloth: ClothPhysics, step: (dt: number) => void, maxSeco
 }
 
 describe('cloth-c1-settling', () => {
-  it('starts billowed out of its plane, hanging from its pinned top edge', () => {
+  it('starts lifted toward the viewer without being stretched, hanging from its pinned top edge', () => {
     const { cloth } = createClothScenario('cloth-c1-settling', context)
 
-    expect(maxAbsZ(cloth)).toBeGreaterThan(0.2)
+    expect(maxAbsZ(cloth)).toBeGreaterThan(0.5)
+    // Lifted like a flap about its top edge, so its bottom edge starts well above where it hangs.
+    // Oracle: the least-lifted corner is swung 0.96 - 0.25 rad, so it sits at 1.1 - cos(0.71) ≈ 0.34
+    // rather than at the hanging height of 0.1.
+    expect(lowestY(cloth)).toBeCloseTo(0.34, 2)
+    // Oracle: a sheet swung up as a flap keeps every vertical edge at its rest length (1/12 m).
+    // Starting stretched would make the fabric snap and crumple on the first step.
+    const positions = cloth.getVertexPositions()
+    let worst = 0
+    for (let i = 0; i < positions.length - 13; i++) {
+      worst = Math.max(worst, Math.abs(positions[i].distanceTo(positions[i + 13]) * 12 - 1))
+    }
+    expect(worst).toBeLessThan(0.02)
     expect(cloth.getPinnedVertexPositions()).toHaveLength(13)
     for (const pin of cloth.getPinnedVertexPositions()) {
       expect(pin.y).toBeCloseTo(1.1, 6)
