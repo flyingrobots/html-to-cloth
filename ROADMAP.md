@@ -194,6 +194,7 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [x] Wake resting bodies when a static box moves or disappears, or a body is removed (a page scroll lifted the text area into a sleeping box).
 - [x] Clear every rigid body, including hand-dropped boxes, when a scene is selected.
 - [x] Refresh collision boxes before the overlay on scroll, so outlines follow their elements.
+- [x] World space is page space: DOM-backed bodies keep their world coordinates under scroll and the camera pans by the scroll offset (`viewOffsetMeters`).
 - [ ] Update `qa/sandbox-scenes.e2e.spec.ts` for the new scenes and run it (Playwright browsers are not installed locally).
 - [ ] Rotate rigid bodies on contact (they stay axis-aligned; angular velocity is unused).
 

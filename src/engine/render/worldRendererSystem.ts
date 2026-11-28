@@ -7,6 +7,11 @@ export type RenderView = {
   camera: THREE.OrthographicCamera
   render: () => void
   scene?: THREE.Scene
+  /**
+   * World position of the viewport centre (page scroll, in metres). The camera is panned by it, so
+   * scrolling moves the view over the world instead of moving the world's bodies.
+   */
+  getViewOffset?: () => { x: number; y: number }
 }
 
 export type WorldRendererOptions = {
@@ -43,8 +48,15 @@ export class WorldRendererSystem implements EngineSystem {
 
     // Apply snapshot to the view camera without mutating the snapshot itself.
     this.view.camera.position.copy(snap.position)
+    const offset = this.view.getViewOffset?.()
+    if (offset) {
+      this.view.camera.position.x += offset.x
+      this.view.camera.position.y += offset.y
+    }
     this.view.camera.zoom = snap.zoom
     this.view.camera.updateProjectionMatrix()
+    // Keep the world matrix current so pointer unprojection sees the panned camera.
+    this.view.camera.updateMatrixWorld()
 
     this.view.render()
   }

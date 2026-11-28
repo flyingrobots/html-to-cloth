@@ -47,5 +47,30 @@ describe('CollisionSystem world-scale mapping', () => {
     expect(centerX).toBeCloseTo(0, 6)
     expect(centerY).toBeCloseTo(0, 6)
   })
-})
 
+  it('keeps a DOM body at the same world position when the page scrolls', () => {
+    // World space is page space: scrolling moves the viewport over the world, not the bodies.
+    const setScroll = (y: number) =>
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: y })
+    const element = document.createElement('div')
+    document.body.appendChild(element)
+    let scrollY = 0
+    // An element 500 px down the page: its viewport top shrinks as the page scrolls.
+    element.getBoundingClientRect = () => makeRect(100, 500 - scrollY, 256, 128)
+    const system = new CollisionSystem()
+    system.setViewportDimensions(1024, 768)
+    system.addStaticBody(element)
+    const before = system.getStaticAABBs()[0]
+
+    scrollY = 200
+    setScroll(200)
+    system.refresh()
+
+    const after = system.getStaticAABBs()[0]
+    setScroll(0)
+    expect(after.min.toArray()).toEqual(before.min.toArray())
+    expect(after.max.toArray()).toEqual(before.max.toArray())
+    // Oracle: top edge is 500 px down a 768 px viewport at 256 px/m: (384 - 500) / 256.
+    expect(before.max.y).toBeCloseTo(-0.453125, 6)
+  })
+})

@@ -64,3 +64,19 @@ export function fromPointerToCanonical(clientX: number, clientY: number, viewpor
     y: toCanonicalY(clientY, viewportHeightPx),
   }
 }
+
+/**
+ * Where the viewport centre sits in world space, in metres.
+ *
+ * World space is page space: a DOM element keeps the same world position however far the page is
+ * scrolled, and scrolling moves the viewport (the camera) over the world. With the page at the top
+ * the viewport centre is the world origin; scrolling down moves it toward -Y.
+ */
+export function viewOffsetMeters() {
+  if (typeof window === 'undefined') return { x: 0, y: 0 }
+  // `|| 0` also normalises the -0 that negating a zero scroll would produce.
+  return {
+    x: (window.scrollX || 0) / PX_PER_METER || 0,
+    y: -(window.scrollY || 0) / PX_PER_METER || 0,
+  }
+}

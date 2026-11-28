@@ -6,6 +6,7 @@ import {
   toCanonicalWidthMeters,
   toCanonicalX,
   toCanonicalY,
+  viewOffsetMeters,
 } from './units'
 import { WorldBody } from './WorldBody'
 import { ensureHtml2CanvasInterception, restoreHtml2CanvasInterception } from './h2cInterception'
@@ -210,6 +211,11 @@ export class DOMToWebGL {
     record.texture.dispose()
   }
 
+  /** Where the viewport centre sits in world space; the renderer pans the camera by this. */
+  getViewOffset() {
+    return viewOffsetMeters()
+  }
+
   getViewportPixels() {
     return {
       width: this.viewportWidth,
@@ -236,8 +242,10 @@ export class DOMToWebGL {
       const v = vecUnknown as THREE.Vector3
       return { x: v.x, y: v.y }
     }
-    // Fallback: original viewport→canonical mapping
-    return fromPointerToCanonical(clientX, clientY, this.viewportWidth, this.viewportHeight)
+    // Fallback: viewport→world mapping without the camera.
+    const point = fromPointerToCanonical(clientX, clientY, this.viewportWidth, this.viewportHeight)
+    const view = viewOffsetMeters()
+    return { x: point.x + view.x, y: point.y + view.y }
   }
 
   private updateCamera() {
@@ -257,8 +265,9 @@ export class DOMToWebGL {
   private domPositionToWorld(rect: DOMRect): [number, number, number] {
     const centerX = rect.left + rect.width / 2
     const centerY = rect.top + rect.height / 2
-    const x = toCanonicalX(centerX, this.viewportWidth)
-    const y = toCanonicalY(centerY, this.viewportHeight)
+    const view = viewOffsetMeters()
+    const x = toCanonicalX(centerX, this.viewportWidth) + view.x
+    const y = toCanonicalY(centerY, this.viewportHeight) + view.y
     return [x, y, 0]
   }
 

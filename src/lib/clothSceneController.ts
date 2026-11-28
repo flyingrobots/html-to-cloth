@@ -13,7 +13,7 @@ import { PerfEmitterSystem } from '../engine/events/PerfEmitterSystem'
 import { BusMetricsOverlaySystem } from '../engine/events/BusMetricsOverlaySystem'
 import { WakeMarkerSystem } from '../engine/events/WakeMarkerSystem'
 import { EventIds } from '../engine/events/ids'
-import { CANONICAL_HEIGHT_METERS } from './units'
+import { CANONICAL_HEIGHT_METERS, viewOffsetMeters } from './units'
 import { ElementPool } from './elementPool'
 import { EngineWorld } from '../engine/world'
 import { SimulationSystem } from '../engine/systems/simulationSystem'
@@ -203,7 +203,8 @@ class ClothBodyAdapter implements SimBody, Component {
       )
     }
 
-    let boundary = -CANONICAL_HEIGHT_METERS
+    // Below the visible page: measured from wherever the viewport currently is in the world.
+    let boundary = viewOffsetMeters().y - CANONICAL_HEIGHT_METERS
     if (worldBody) {
       this._tmpWorldV3.set(0, boundary, 0)
       worldBody.worldToLocalPoint(this._tmpWorldV3, this._tmpLocalV3)

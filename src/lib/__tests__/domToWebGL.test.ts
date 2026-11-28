@@ -221,4 +221,28 @@ describe('DOMToWebGL canonical mapping', () => {
 
     dom.detach()
   })
+
+  it('keeps a mesh at the same world position when the page scrolls, and moves the view instead', () => {
+    const setScrollY = (y: number) =>
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: y })
+    const dom = new DOMToWebGL(document.body)
+    const element = document.createElement('div')
+    let scrollY = 0
+    element.getBoundingClientRect = () => defaultRect(100, 500 - scrollY, 120, 60)
+    const record = dom.createMesh(element, {} as any, 1)
+    const before = { x: record.mesh.position.x, y: record.mesh.position.y }
+    expect(dom.getViewOffset()).toEqual({ x: 0, y: 0 })
+
+    scrollY = 256
+    setScrollY(256)
+    dom.updateMeshTransform(element, record)
+
+    const offset = dom.getViewOffset()
+    setScrollY(0)
+    expect(record.mesh.position.x).toBe(before.x)
+    expect(record.mesh.position.y).toBe(before.y)
+    // Oracle: 256 px down the page is one metre down in the world (256 px per metre, +Y up).
+    expect(offset).toEqual({ x: 0, y: -1 })
+    dom.detach()
+  })
 })

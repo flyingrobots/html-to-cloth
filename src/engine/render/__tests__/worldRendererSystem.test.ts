@@ -91,5 +91,21 @@ describe('WorldRendererSystem', () => {
     expect(after.position.x).toBeCloseTo(prevPosX)
     expect(after.position.y).toBeCloseTo(prevPosY)
   })
-})
 
+  it('offsets the camera by the view offset, so scrolling pans the view over a fixed world', () => {
+    const cameraSystem = new CameraSystem({ position: new THREE.Vector3(0, 0, 0), zoom: 1 })
+    const view = {
+      camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10),
+      render: vi.fn(),
+      getViewOffset: () => ({ x: 0.5, y: -2 }),
+    }
+    const renderer = new WorldRendererSystem({ view, camera: cameraSystem })
+
+    renderer.frameUpdate()
+
+    const snap = cameraSystem.getSnapshot()
+    expect(view.camera.position.x).toBeCloseTo(snap.position.x + 0.5, 6)
+    expect(view.camera.position.y).toBeCloseTo(snap.position.y - 2, 6)
+    expect(view.camera.position.z).toBeCloseTo(snap.position.z, 6)
+  })
+})

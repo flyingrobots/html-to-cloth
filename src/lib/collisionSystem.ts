@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { edgeToCanonicalX, edgeToCanonicalY } from './units'
+import { edgeToCanonicalX, edgeToCanonicalY, viewOffsetMeters } from './units'
 import type { ClothObstacle, ClothPhysics } from './clothPhysics'
 
 /** Converts world-space points into a cloth's model space (see {@link WorldBody}). */
@@ -135,16 +135,19 @@ export class CollisionSystem {
   }
 
   private rectMin(rect: DOMRect) {
+    // Viewport-relative rect plus the viewport's own place in the world gives a page position.
+    const view = viewOffsetMeters()
     return new THREE.Vector2(
-      edgeToCanonicalX(rect.left, this.viewportWidth),
-      edgeToCanonicalY(rect.bottom, this.viewportHeight)
+      edgeToCanonicalX(rect.left, this.viewportWidth) + view.x,
+      edgeToCanonicalY(rect.bottom, this.viewportHeight) + view.y
     )
   }
 
   private rectMax(rect: DOMRect) {
+    const view = viewOffsetMeters()
     return new THREE.Vector2(
-      edgeToCanonicalX(rect.right, this.viewportWidth),
-      edgeToCanonicalY(rect.top, this.viewportHeight)
+      edgeToCanonicalX(rect.right, this.viewportWidth) + view.x,
+      edgeToCanonicalY(rect.top, this.viewportHeight) + view.y
     )
   }
 }
