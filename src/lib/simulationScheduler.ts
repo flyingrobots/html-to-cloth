@@ -6,6 +6,8 @@ export type SleepableBody = {
   isSleeping: () => boolean
   wake: () => void
   wakeIfPointInside?: (point: THREE.Vector2) => void
+  /** Called each step in place of `update` while the body sleeps (e.g. to run a wake-up timer). */
+  sleepTick?: (dt: number) => void
 }
 
 export class SimulationScheduler {
@@ -36,7 +38,10 @@ export class SimulationScheduler {
 
   step(dt: number) {
     for (const body of this.bodies.values()) {
-      if (body.isSleeping()) continue
+      if (body.isSleeping()) {
+        body.sleepTick?.(dt)
+        continue
+      }
       body.update(dt)
     }
   }

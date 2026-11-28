@@ -86,4 +86,21 @@ describe('CollisionSystem static obstacles', () => {
     const xs = worldPositions(cloth, worldBody).map((p) => p.x)
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(0.5, 6)
   })
+
+  it('treats a world-space box added by a scene like any other static body, until cleared', () => {
+    const system = new CollisionSystem()
+    const box = { min: { x: -1, y: -0.1 }, max: { x: 1, y: 0 } }
+
+    system.addStaticBox(box)
+
+    expect(system.getStaticAABBs().map((b) => [b.min.toArray(), b.max.toArray()])).toEqual([
+      [[-1, -0.1], [1, 0]],
+    ])
+    // Scene boxes are fixed in the world, so a viewport change must not move them.
+    system.setViewportDimensions(640, 480)
+    expect(system.getStaticAABBs()[0].max.toArray()).toEqual([1, 0])
+
+    system.clearStaticBoxes()
+    expect(system.getStaticAABBs()).toEqual([])
+  })
 })

@@ -174,10 +174,25 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [x] Default app gravity to 9.81 m/s².
 - [ ] Run the Playwright sandbox e2e after the CR1 assertion change (not run locally: Playwright browsers are not installed).
 - [x] Always start in real time; a pause from an earlier visit is no longer restored from `localStorage`.
-- [ ] Refresh the sandbox sleep-circle overlay as scenario cloth moves (it stays at the spawn position).
-- [ ] Trace the stray yellow vertical overlay line near the right edge of every route.
+- [x] Refresh sleep circles and rigid outlines every frame (they only updated on pointer moves).
+- [x] Remove the stray yellow line: the CCD demo wall is drawn only while the probe demo is on.
 - [ ] Re-sync `package-lock.json` with `package.json` (Mantine 7 vs 8) so `npm ci` works again.
 - [ ] Optional: cloth self-collision, so piled fabric keeps some thickness.
+
+### N2.5 Sandbox Scenes That Work (rigid contact and scene wiring)
+
+- [x] Rigid contact: push bodies out of static boxes (they were pushed in), measure penetration to the nearest face, and stop bouncing below a resting speed so bodies settle and sleep.
+- [x] Solve contacts in several passes so a stack rests; treat sleeping bodies as immovable until hit hard enough to wake.
+- [x] Make massless bodies real obstacles, and add a per-body `gravityScale`.
+- [x] CCD: let a body that is touching a surface slide along or leave it; keep the bounce; apply surface friction.
+- [x] Emit `Wake` only when a sleeping body actually wakes.
+- [x] Define each rigid scene's floor, walls and bodies once (`getRigidScenarioLayout`) for both specs and Sandbox; the Sandbox scenes had no floor.
+- [x] Let scenes add world-space static boxes (`CollisionSystem.addStaticBox`), removed on scene change.
+- [x] Rebuild C1 (billowed sheet settles and sleeps) and C2 (sheet sleeps, wakes on pointer or a gust every 1.5 s) as hanging cloth.
+- [x] Draw scenario cloth as a solid shaded sheet; drop per-scene camera zoom so world outlines stay on their DOM elements.
+- [x] Replace the loose "limited jitter" scenario specs with ones that pin resting positions.
+- [ ] Update `qa/sandbox-scenes.e2e.spec.ts` for the new scenes and run it (Playwright browsers are not installed locally).
+- [ ] Rotate rigid bodies on contact (they stay axis-aligned; angular velocity is unused).
 
 ---
 
@@ -400,3 +415,4 @@ This section records changes made to `ROADMAP.md` itself. New entries should be 
   - Added per-scene sandbox presets for camera zoom and overlay toggles (CR1/CR2 and rigid scenes) and expanded sandbox scene e2e to assert overlays/camera behaviour.
 - **2026-11-28**
   - Added N2.4 Fabric Realism with completed solver, shading, collision and scenario tasks, plus open follow-ups (e2e run, overlay staleness, lockfile sync, self-collision).
+  - Added N2.5 Sandbox Scenes That Work (rigid contact rewrite, shared scene layouts, C1/C2 redesign); closed the two N2.4 overlay follow-ups.

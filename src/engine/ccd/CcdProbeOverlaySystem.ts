@@ -36,12 +36,18 @@ export class CcdProbeOverlaySystem implements EngineSystem {
   frameUpdate() {
     if (!this.view.scene || !this.group) return
     this.group.visible = this.enabled
-    while (this.group.children.length) this.group.remove(this.group.children[0])
+    for (const child of [...this.group.children]) {
+      const line = child as THREE.Line
+      line.geometry.dispose()
+      ;(line.material as THREE.Material).dispose()
+      this.group.remove(child)
+    }
 
+    // The obstacles exist only for the probe demo; without a probe they are stray lines.
     const probe = this.getProbe()
-    const obs = this.getObstacles()
-    for (const o of obs) this.drawBox(o, 0xffff66)
-    if (probe) this.drawBox(probe, 0x66ccff)
+    if (!probe) return
+    for (const o of this.getObstacles()) this.drawBox(o, 0xffff66)
+    this.drawBox(probe, 0x66ccff)
   }
 
   setEnabled(v: boolean) { this.enabled = !!v }

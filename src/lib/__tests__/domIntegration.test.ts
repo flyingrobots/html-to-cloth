@@ -152,6 +152,8 @@ vi.mock('../collisionSystem', () => {
     refresh = vi.fn(() => collisionMocks.refresh())
     clear = vi.fn(() => collisionMocks.clear())
     getStaticAABBs = vi.fn(() => [])
+    addStaticBox = vi.fn()
+    clearStaticBoxes = vi.fn()
   }
 
   return { CollisionSystem: MockCollisionSystem }

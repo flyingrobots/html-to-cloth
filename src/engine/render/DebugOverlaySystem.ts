@@ -4,9 +4,20 @@ import type { EngineSystem } from '../types'
 import type { RenderView } from './worldRendererSystem'
 import { DebugOverlayState } from './DebugOverlayState'
 
+/** Live providers for the gizmos that mark moving things. */
+export type DebugOverlaySources = {
+  getSimSnapshot?: () => DebugOverlayState['simSnapshot']
+  getRigidBodies?: () => DebugOverlayState['rigidBodies']
+}
+
 export type DebugOverlayOptions = {
   view: RenderView
   state: DebugOverlayState
+  /**
+   * When given, sleep circles and rigid outlines are re-read every frame. Without them the state
+   * only changes when someone writes to it, and the gizmos lag behind the bodies they mark.
+   */
+  sources?: DebugOverlaySources
 }
 
 /**
@@ -20,6 +31,7 @@ export class DebugOverlaySystem implements EngineSystem {
 
   private readonly view: RenderView
   private readonly state: DebugOverlayState
+  private readonly sources: DebugOverlaySources
   private pointer?: THREE.Mesh
   private attached = false
   private aabbGroup?: THREE.Group
@@ -32,6 +44,7 @@ export class DebugOverlaySystem implements EngineSystem {
   constructor(options: DebugOverlayOptions) {
     this.view = options.view
     this.state = options.state
+    this.sources = options.sources ?? {}
     this.priority = 5
   }
 
@@ -83,6 +96,8 @@ export class DebugOverlaySystem implements EngineSystem {
   }
 
   frameUpdate() {
+    if (this.sources.getSimSnapshot) this.state.simSnapshot = this.sources.getSimSnapshot()
+    if (this.sources.getRigidBodies) this.state.rigidBodies = this.sources.getRigidBodies()
     const mesh = this.ensurePointer()
     const visible = this.state.visible
     if (visible && !this.attached) {

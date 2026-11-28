@@ -1,70 +1,110 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
 import { ClothPhysics } from '../../lib/clothPhysics'
-import { createClothScenario } from '../scenarios/physicsScenarios'
+import { createClothScenario, type ClothScenarioContext } from '../scenarios/physicsScenarios'
 
-function makeCloth(widthVertices = 3, heightVertices = 3) {
-  const geometry = new THREE.PlaneGeometry(1, 1, widthVertices - 1, heightVertices - 1)
-  const material = new THREE.MeshBasicMaterial()
-  const mesh = new THREE.Mesh(geometry, material)
-  const cloth = new ClothPhysics(mesh)
-  return { cloth }
+/**
+ * Acceptance specs for the two cloth-only scenes. Both hang a 1 m sheet by its top edge
+ * (x ±0.5, y 0.1…1.1, top row pinned at y = 1.1) under gravity.
+ */
+
+const DT = 1 / 60
+
+const context: ClothScenarioContext = {
+  three: THREE,
+  makeClothPatch: () => {
+    throw new Error('the hanging-sheet scenes build their own cloth')
+  },
 }
 
-describe('Physics Acceptance Scenes', () => {
-  it('Cloth patch with initial turbulence settles without jitter once asleep', () => {
-    const { cloth, step } = createClothScenario('cloth-c1-settling', {
-      three: THREE,
-      makeClothPatch: (widthVertices = 5, heightVertices = 5) => {
-        return makeCloth(widthVertices, heightVertices).cloth
-      },
-    })
+const maxAbsZ = (cloth: ClothPhysics) => Math.max(...cloth.getVertexPositions().map((p) => Math.abs(p.z)))
+const lowestY = (cloth: ClothPhysics) => Math.min(...cloth.getVertexPositions().map((p) => p.y))
 
-    const dt = 0.016
-    const steps = 240
-    const centerYHistory: number[] = []
+/** Steps until the cloth sleeps; returns the simulated seconds taken, or null if it never did. */
+const runUntilAsleep = (cloth: ClothPhysics, step: (dt: number) => void, maxSeconds: number) => {
+  for (let i = 0; i < maxSeconds / DT; i++) {
+    step(DT)
+    if (cloth.isSleeping()) return (i + 1) * DT
+  }
+  return null
+}
 
-    for (let i = 0; i < steps; i++) {
-      step(dt)
-      const sphere = cloth.getBoundingSphere()
-      centerYHistory.push(sphere.center.y)
+describe('cloth-c1-settling', () => {
+  it('starts billowed out of its plane, hanging from its pinned top edge', () => {
+    const { cloth } = createClothScenario('cloth-c1-settling', context)
+
+    expect(maxAbsZ(cloth)).toBeGreaterThan(0.2)
+    expect(cloth.getPinnedVertexPositions()).toHaveLength(13)
+    for (const pin of cloth.getPinnedVertexPositions()) {
+      expect(pin.y).toBeCloseTo(1.1, 6)
+      expect(pin.z).toBe(0)
     }
-
-    expect(cloth.isSleeping()).toBe(true)
-
-    const tailWindow = 60
-    const tail = centerYHistory.slice(-tailWindow)
-    const minY = Math.min(...tail)
-    const maxY = Math.max(...tail)
-    expect(maxY - minY).toBeLessThan(1e-4)
   })
 
-  it('Cloth patch falls asleep and reliably wakes when a point enters its bounds', () => {
-    const { cloth, step } = createClothScenario('cloth-c2-sleep-wake', {
-      three: THREE,
-      makeClothPatch: (widthVertices = 3, heightVertices = 3) => {
-        return makeCloth(widthVertices, heightVertices).cloth
-      },
-    })
+  it('swings back, settles hanging straight down and falls asleep', () => {
+    const { cloth, step } = createClothScenario('cloth-c1-settling', context)
 
-    for (let i = 0; i < 160; i++) {
-      step(0.016)
-    }
+    const seconds = runUntilAsleep(cloth, step, 15)
 
-    expect(cloth.isSleeping()).toBe(true)
+    expect(seconds).not.toBeNull()
+    // Oracle: a sheet hung by its top edge rests in the vertical plane of its pins (z = 0) with its
+    // bottom edge one sheet length (1 m) below them, give or take a little stretch.
+    expect(maxAbsZ(cloth)).toBeLessThan(0.02)
+    expect(lowestY(cloth)).toBeGreaterThan(0.05)
+    expect(lowestY(cloth)).toBeLessThan(0.12)
+  })
 
-    const sphere = cloth.getBoundingSphere()
-    const insidePoint = new THREE.Vector2(sphere.center.x, sphere.center.y)
+  it('does not move at all once asleep', () => {
+    const { cloth, step } = createClothScenario('cloth-c1-settling', context)
+    runUntilAsleep(cloth, step, 15)
+    const resting = cloth.getVertexPositions()
 
-    cloth.wakeIfPointInside(insidePoint)
+    for (let i = 0; i < 60; i++) step(DT)
+
+    expect(cloth.getVertexPositions()).toEqual(resting)
+  })
+})
+
+describe('cloth-c2-sleep-wake', () => {
+  it('falls asleep hanging at rest', () => {
+    const { cloth, step } = createClothScenario('cloth-c2-sleep-wake', context)
+
+    expect(runUntilAsleep(cloth, step, 5)).not.toBeNull()
+  })
+
+  it('a pointer over the sleeping sheet wakes it and dents it at that point', () => {
+    const { cloth, step, onPointer } = createClothScenario('cloth-c2-sleep-wake', context)
+    runUntilAsleep(cloth, step, 5)
+    const flat = maxAbsZ(cloth)
+
+    onPointer?.(new THREE.Vector2(0, 0.5))
 
     expect(cloth.isSleeping()).toBe(false)
+    expect(maxAbsZ(cloth)).toBeGreaterThan(flat + 0.05)
+  })
 
-    const before = cloth.getVertexPositions()[0].clone()
-    cloth.applyPointForce(insidePoint, new THREE.Vector2(0.5, 0), 1, 1)
-    step(0.016)
-    const after = cloth.getVertexPositions()[0]
-    expect(after.x).not.toBeCloseTo(before.x)
+  it('ignores a pointer outside its bounds', () => {
+    const { cloth, step, onPointer } = createClothScenario('cloth-c2-sleep-wake', context)
+    runUntilAsleep(cloth, step, 5)
+
+    onPointer?.(new THREE.Vector2(3, 3))
+
+    expect(cloth.isSleeping()).toBe(true)
+  })
+
+  it('left alone, a gust wakes it 1.5 s after it fell asleep, and it settles again', () => {
+    const { cloth, step } = createClothScenario('cloth-c2-sleep-wake', context)
+    runUntilAsleep(cloth, step, 5)
+
+    let wokeAfter: number | null = null
+    for (let i = 0; i < 3 / DT && wokeAfter === null; i++) {
+      step(DT)
+      if (!cloth.isSleeping()) wokeAfter = (i + 1) * DT
+    }
+
+    expect(wokeAfter).toBeCloseTo(1.5, 1)
+    expect(maxAbsZ(cloth)).toBeGreaterThan(0.05)
+    expect(runUntilAsleep(cloth, step, 10)).not.toBeNull()
   })
 })

@@ -9,6 +9,12 @@ export type SatResult = {
   depth: number
 }
 
+/**
+ * Separating-axis test between an oriented box and an axis-aligned box.
+ *
+ * `normal` points from the OBB into the AABB and `mtv` is `normal * depth`, so the OBB leaves the
+ * AABB by moving along `-mtv`.
+ */
 export function obbVsAabb(obb: OBB, box: AABB): SatResult {
   // Axes to test: OBB local axes (u, v) and world axes (x, y) for AABB
   const c = Math.cos(obb.rotation)
@@ -19,11 +25,6 @@ export function obbVsAabb(obb: OBB, box: AABB): SatResult {
     { x: 1, y: 0 }, // world x (AABB)
     { x: 0, y: 1 }, // world y (AABB)
   ]
-
-  const aabbCenter: Vec2 = {
-    x: (box.min.x + box.max.x) * 0.5,
-    y: (box.min.y + box.max.y) * 0.5,
-  }
 
   let minOverlap = Infinity
   let bestAxis: Vec2 = { x: 0, y: 0 }
@@ -44,8 +45,11 @@ export function obbVsAabb(obb: OBB, box: AABB): SatResult {
     // Project AABB: extremal projections are achieved at one of its corners
     const { min, max } = projectAabbOnAxis(box, { x: nx, y: ny })
 
-    // Compute overlap (if any)
-    const overlap = intervalOverlap(obbMin, obbMax, min, max)
+    // Penetration is the shorter of the two ways out along this axis. Measuring it this way (rather
+    // than as the size of the shared interval) stays correct when one shape contains the other.
+    const exitNegative = obbMax - min
+    const exitPositive = max - obbMin
+    const overlap = Math.min(exitNegative, exitPositive)
     if (overlap <= 0) {
       return { collided: false, mtv: { x: 0, y: 0 }, normal: { x: 0, y: 0 }, depth: 0 }
     }
@@ -53,9 +57,8 @@ export function obbVsAabb(obb: OBB, box: AABB): SatResult {
     if (overlap < minOverlap) {
       minOverlap = overlap
       bestAxis = { x: nx, y: ny }
-      // Direction: from OBB to AABB along axis
-      const delta = (aabbCenter.x - obb.center.x) * nx + (aabbCenter.y - obb.center.y) * ny
-      axisSign = delta >= 0 ? 1 : -1
+      // The normal points from the OBB into the AABB, i.e. against the OBB's way out.
+      axisSign = exitNegative <= exitPositive ? 1 : -1
     }
   }
 
@@ -91,12 +94,6 @@ function projectAabbOnAxis(box: AABB, axis: Vec2) {
     if (d > max) max = d
   }
   return { min, max }
-}
-
-function intervalOverlap(aMin: number, aMax: number, bMin: number, bMax: number) {
-  const left = Math.max(aMin, bMin)
-  const right = Math.min(aMax, bMax)
-  return right - left
 }
 
 export function applyRestitutionFriction(v: Vec2, normal: Vec2, restitution: number, friction: number): Vec2 {

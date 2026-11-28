@@ -14,15 +14,33 @@ type StaticBody = {
   observer?: ResizeObserver
 }
 
+/** Axis-aligned box in world metres. */
+export type WorldBox = { min: { x: number; y: number }; max: { x: number; y: number } }
+
 export class CollisionSystem {
   private staticBodies: StaticBody[] = []
+  /** Boxes placed directly in the world by a scene, with no DOM element behind them. */
+  private staticBoxes: Array<{ min: THREE.Vector2; max: THREE.Vector2 }> = []
   private viewportWidth = window.innerWidth
   private viewportHeight = window.innerHeight
   private scratchWorld = new THREE.Vector3()
   private scratchLocal = new THREE.Vector3()
 
   getStaticCount() {
-    return this.staticBodies.length
+    return this.staticBodies.length + this.staticBoxes.length
+  }
+
+  /** Adds a static box given in world metres (a scene's floor or wall). */
+  addStaticBox(box: WorldBox) {
+    this.staticBoxes.push({
+      min: new THREE.Vector2(box.min.x, box.min.y),
+      max: new THREE.Vector2(box.max.x, box.max.y),
+    })
+  }
+
+  /** Removes every box added with {@link addStaticBox}; DOM-backed bodies are untouched. */
+  clearStaticBoxes() {
+    this.staticBoxes = []
   }
 
   setViewportDimensions(width: number, height: number) {
@@ -71,8 +89,9 @@ export class CollisionSystem {
    * cloth particles live in the mesh's model space, so pass the cloth's `transform` to bridge them.
    */
   apply(cloth: ClothPhysics, transform?: WorldToLocal | null) {
-    if (this.staticBodies.length === 0) return
-    const obstacles: ClothObstacle[] = this.staticBodies.map((body) => {
+    const bodies = [...this.staticBodies, ...this.staticBoxes]
+    if (bodies.length === 0) return
+    const obstacles: ClothObstacle[] = bodies.map((body) => {
       const a = this.toLocal(body.min.x, body.min.y, transform)
       const b = this.toLocal(body.max.x, body.max.y, transform)
       return {
@@ -93,6 +112,7 @@ export class CollisionSystem {
   clear() {
     for (const body of this.staticBodies) body.observer?.disconnect()
     this.staticBodies = []
+    this.staticBoxes = []
   }
 
   private recomputeBody(body: StaticBody) {
@@ -108,7 +128,7 @@ export class CollisionSystem {
 
   /** Returns a snapshot of static body AABBs (canonical units). */
   getStaticAABBs(): Array<{ min: THREE.Vector2; max: THREE.Vector2 }> {
-    return this.staticBodies.map((b) => ({
+    return [...this.staticBodies, ...this.staticBoxes].map((b) => ({
       min: b.min.clone(),
       max: b.max.clone(),
     }))

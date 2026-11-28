@@ -37,14 +37,18 @@ export type ScenarioPreset = {
   }
 }
 
+/**
+ * Per-scene debug defaults. Scenes leave the camera at zoom 1: world outlines are drawn through the
+ * camera while DOM elements are not, so any other zoom slides the outlines off their elements.
+ */
 export const scenarioPresets: Partial<Record<ClothScenarioId | RigidScenarioId, ScenarioPreset>> = {
-  'cloth-c1-settling': { cameraZoom: 1.05, overlay: { drawAABBs: true, drawSleep: true } },
-  'cloth-c2-sleep-wake': { cameraZoom: 1.05, overlay: { drawAABBs: true, drawSleep: true, drawWake: true } },
-  'cloth-cr1-over-box': { cameraZoom: 1.1, overlay: { drawAABBs: true, drawDomRects: true, drawSleep: true } },
-  'cloth-cr2-rigid-hit': { cameraZoom: 1.2, overlay: { drawAABBs: true, drawDomRects: true, drawSleep: true, drawPins: true, drawWake: true } },
-  'rigid-stack-rest': { cameraZoom: 1.0, overlay: { drawAABBs: true, drawDomRects: true } },
-  'rigid-drop-onto-static': { cameraZoom: 1.0, overlay: { drawAABBs: true, drawDomRects: true } },
-  'rigid-thin-wall-ccd': { cameraZoom: 1.0, overlay: { drawAABBs: true, drawDomRects: true } },
+  'cloth-c1-settling': { overlay: { drawAABBs: true, drawSleep: true } },
+  'cloth-c2-sleep-wake': { overlay: { drawAABBs: true, drawSleep: true, drawWake: true } },
+  'cloth-cr1-over-box': { overlay: { drawAABBs: true, drawDomRects: true, drawSleep: true } },
+  'cloth-cr2-rigid-hit': { overlay: { drawAABBs: true, drawDomRects: true, drawSleep: true, drawPins: true, drawWake: true } },
+  'rigid-stack-rest': { overlay: { drawAABBs: true, drawDomRects: true } },
+  'rigid-drop-onto-static': { overlay: { drawAABBs: true, drawDomRects: true } },
+  'rigid-thin-wall-ccd': { overlay: { drawAABBs: true, drawDomRects: true } },
 }
 
 export type ClothScenarioContext = {
@@ -56,6 +60,8 @@ export type ClothScenarioResult = {
   cloth: ClothPhysics
   /** Step function used by both tests and Sandbox to advance the scenario. */
   step: (dt: number) => void
+  /** Reacts to a pointer at a world-space point (scenes that respond to touch). */
+  onPointer?: (point: THREE_NS.Vector2) => void
   projectile?: { center: THREE_NS.Vector2; velocity: THREE_NS.Vector2; radius: number }
 }
 
@@ -70,6 +76,60 @@ export type RigidScenarioResult =
       /** Single dynamic body that will drop onto a static floor. */
       body: RigidBody
     }
+
+/** Everything a rigid scene places in the world. Tests and the Sandbox build from the same data. */
+export type RigidScenarioLayout = {
+  /** Static boxes (floors, walls) in world metres. */
+  statics: AABB[]
+  bodies: RigidBody[]
+  /** Continuous collision settings, for scenes with bodies fast enough to tunnel. */
+  ccd?: { enabled: boolean; speedThreshold: number; epsilon: number }
+}
+
+const SCENE_FLOOR: AABB = { min: { x: -1, y: -0.1 }, max: { x: 1, y: 0 } }
+
+const rigidLayouts: Record<RigidScenarioId, RigidScenarioLayout> = {
+  'rigid-stack-rest': {
+    statics: [SCENE_FLOOR],
+    bodies: [
+      { id: 101, center: { x: 0, y: 0.25 }, half: { x: 0.1, y: 0.1 }, angle: 0, velocity: { x: 0, y: 0 }, mass: 1, restitution: 0.1, friction: 0.8 },
+      { id: 102, center: { x: 0, y: 0.55 }, half: { x: 0.1, y: 0.1 }, angle: 0, velocity: { x: 0, y: 0 }, mass: 1, restitution: 0.1, friction: 0.8 },
+    ],
+  },
+  'rigid-drop-onto-static': {
+    statics: [SCENE_FLOOR],
+    bodies: [
+      { id: 201, center: { x: 0, y: 0.6 }, half: { x: 0.12, y: 0.08 }, angle: 0, velocity: { x: 0, y: 0 }, mass: 1, restitution: 0.2, friction: 0.6 },
+    ],
+  },
+  // A box fired at a wall thinner than the distance it covers in one step. It must stop at the
+  // wall, bounce back a little and drop to the floor rather than tunnel through.
+  'rigid-thin-wall-ccd': {
+    statics: [
+      { min: { x: -1.6, y: -0.3 }, max: { x: 0.6, y: -0.2 } },
+      { min: { x: 0, y: -0.2 }, max: { x: 0.02, y: 1.2 } },
+    ],
+    bodies: [
+      { id: 302, center: { x: -1.2, y: 0.6 }, half: { x: 0.1, y: 0.1 }, angle: 0, velocity: { x: 8, y: 0 }, mass: 1, restitution: 0.3, friction: 0.6, ccd: true },
+    ],
+    ccd: { enabled: true, speedThreshold: 0.5, epsilon: 1e-4 },
+  },
+}
+
+/** Returns a fresh copy of a rigid scene's layout, safe to hand to a physics system. */
+export function getRigidScenarioLayout(id: RigidScenarioId): RigidScenarioLayout {
+  const layout = rigidLayouts[id]
+  return {
+    statics: layout.statics.map((box) => ({ min: { ...box.min }, max: { ...box.max } })),
+    bodies: layout.bodies.map((body) => ({
+      ...body,
+      center: { ...body.center },
+      half: { ...body.half },
+      velocity: { ...body.velocity },
+    })),
+    ccd: layout.ccd ? { ...layout.ccd } : undefined,
+  }
+}
 
 // ---- Cloth scenarios ----
 
@@ -104,17 +164,41 @@ export const CR1_BOX = {
 /** Depth of the initial wrinkle that lets a flat sheet buckle out of its plane. */
 const SCENARIO_WRINKLE_DEPTH = 0.01
 
+/** How far the settling scene starts billowed toward the viewer, in metres. */
+const SETTLING_BILLOW_DEPTH = 0.3
+/** Depth of the dent a gust or pointer leaves in the sleep/wake sheet, in metres. */
+const GUST_DEPTH = 0.12
+/** How long the sleep/wake sheet rests before a gust wakes it again. */
+const GUST_AFTER_SLEEPING_SECONDS = 1.5
+
+/** A 1 m sheet hung by its top edge, spanning x ±0.5 and y 0.1…1.1. */
+function makeHangingSheet(three: typeof THREE_NS, seed: number) {
+  const geometry = new three.PlaneGeometry(1, 1, 12, 12)
+  geometry.translate(0, 0.6, 0)
+  const mesh = new three.Mesh(geometry, new three.MeshBasicMaterial())
+  const cloth = new ClothPhysics(mesh, { ...SCENARIO_FABRIC, random: seededRandom(seed) })
+  cloth.pinTopEdge()
+  cloth.wake()
+  cloth.setGravity(new three.Vector3(0, -9.81, 0))
+  cloth.setConstraintIterations(6)
+  cloth.setSleepThresholds(HANGING_SLEEP.velocityThreshold, HANGING_SLEEP.frameThreshold)
+  cloth.setSubsteps(2)
+  cloth.setDamping(0.985)
+  return cloth
+}
+
+/** Sleep thresholds for a hanging sheet: still enough that the eye sees no motion. */
+export const HANGING_SLEEP = { velocityThreshold: 0.0005, frameThreshold: 60 } as const
+
 export function createClothScenario(
   id: ClothScenarioId,
   ctx: ClothScenarioContext,
 ): ClothScenarioResult {
   switch (id) {
     case 'cloth-c1-settling': {
-      const cloth = ctx.makeClothPatch(5, 5)
-
-      cloth.setGravity(new ctx.three.Vector3(0, 0, 0))
-      cloth.addTurbulence(0.01)
-      cloth.wake?.()
+      const cloth = makeHangingSheet(ctx.three, 3)
+      // Start billowed out of its plane, as if a gust had just caught it.
+      cloth.poke(new ctx.three.Vector2(0.1, 0.4), SETTLING_BILLOW_DEPTH, 0.7)
 
       const step = (dt: number) => {
         cloth.update(dt)
@@ -124,16 +208,36 @@ export function createClothScenario(
     }
 
     case 'cloth-c2-sleep-wake': {
-      const cloth = ctx.makeClothPatch(3, 3)
+      const cloth = makeHangingSheet(ctx.three, 4)
+      const random = seededRandom(5)
+      let sleptFor = 0
 
-      cloth.setGravity(new ctx.three.Vector3(0, 0, 0))
-      cloth.wake?.()
+      const gustAt = (point: THREE_NS.Vector2) => {
+        cloth.poke(point, GUST_DEPTH, 0.35)
+        sleptFor = 0
+      }
 
       const step = (dt: number) => {
         cloth.update(dt)
+        if (!cloth.isSleeping()) {
+          sleptFor = 0
+          return
+        }
+        // Left alone, a gust wakes the sheet after a rest, so the cycle is visible hands-free.
+        sleptFor += dt
+        if (sleptFor >= GUST_AFTER_SLEEPING_SECONDS) {
+          gustAt(new ctx.three.Vector2(-0.3 + 0.6 * random(), 0.25 + 0.4 * random()))
+        }
       }
 
-      return { cloth, step }
+      // A pointer over the sleeping sheet dents it there, which wakes it.
+      const onPointer = (point: THREE_NS.Vector2) => {
+        if (!cloth.isSleeping()) return
+        const sphere = cloth.getBoundingSphere()
+        if (point.distanceTo(sphere.center) <= sphere.radius) gustAt(point)
+      }
+
+      return { cloth, step, onPointer }
     }
 
     case 'cloth-cr1-over-box': {
@@ -216,116 +320,20 @@ export function createClothScenario(
 // ---- Rigid scenarios ----
 
 export function createRigidScenario(id: RigidScenarioId): RigidScenarioResult {
-  switch (id) {
-    case 'rigid-stack-rest': {
-      const bus = new EventBus({ capacity: 256, mailboxCapacity: 256 })
-      const groundY = 0
-      const staticAabbs: AABB[] = [
-        { min: { x: -1, y: groundY - 0.1 }, max: { x: 1, y: groundY } },
-      ]
+  const layout = getRigidScenarioLayout(id)
+  const system = new RigidStaticSystem({
+    bus: new EventBus({ capacity: 1024, mailboxCapacity: 1024 }),
+    getAabbs: () => layout.statics,
+    gravity: 9.81,
+    enableDynamicPairs: layout.bodies.length > 1,
+    sleepVelocityThreshold: 0.01,
+    sleepFramesThreshold: 30,
+  })
+  if (layout.ccd) system.configureCcd(layout.ccd)
+  for (const body of layout.bodies) system.addBody(body)
 
-      const system = new RigidStaticSystem({
-        bus,
-        getAabbs: () => staticAabbs,
-        gravity: 9.81,
-        enableDynamicPairs: true,
-        sleepVelocityThreshold: 0.01,
-        sleepFramesThreshold: 30,
-      })
-
-      const bottom: RigidBody = {
-        id: 1,
-        center: { x: 0, y: 0.25 },
-        half: { x: 0.1, y: 0.1 },
-        angle: 0,
-        velocity: { x: 0, y: 0 },
-        mass: 1,
-        restitution: 0.1,
-        friction: 0.8,
-      }
-
-      const top: RigidBody = {
-        id: 2,
-        center: { x: 0, y: 0.55 },
-        half: { x: 0.1, y: 0.1 },
-        angle: 0,
-        velocity: { x: 0, y: 0 },
-        mass: 1,
-        restitution: 0.1,
-        friction: 0.8,
-      }
-
-      system.addBody(bottom)
-      system.addBody(top)
-
-      return { system, topBody: top }
-    }
-
-    case 'rigid-drop-onto-static': {
-      const bus = new EventBus({ capacity: 128, mailboxCapacity: 128 })
-      const groundY = 0
-      const staticAabbs: AABB[] = [
-        { min: { x: -1, y: groundY - 0.1 }, max: { x: 1, y: groundY } },
-      ]
-
-      const system = new RigidStaticSystem({
-        bus,
-        getAabbs: () => staticAabbs,
-        gravity: 9.81,
-        enableDynamicPairs: false,
-        sleepVelocityThreshold: 0.01,
-        sleepFramesThreshold: 45,
-      })
-
-      const body: RigidBody = {
-        id: 1,
-        center: { x: 0, y: 0.6 },
-        half: { x: 0.12, y: 0.08 },
-        angle: 0,
-        velocity: { x: 0, y: 0 },
-        mass: 1,
-        restitution: 0.2,
-        friction: 0.6,
-      }
-
-      system.addBody(body)
-
-      return { system, body }
-    }
-
-    case 'rigid-thin-wall-ccd': {
-      const bus = new EventBus({ capacity: 128, mailboxCapacity: 128 })
-      const wall: AABB = {
-        min: { x: 0.0, y: -1 },
-        max: { x: 0.02, y: 1 },
-      }
-      const system = new RigidStaticSystem({
-        bus,
-        getAabbs: () => [wall],
-        gravity: 0,
-        enableDynamicPairs: false,
-      })
-      system.configureCcd({ enabled: true, speedThreshold: 0.5, epsilon: 1e-4 })
-
-      const fastBody: RigidBody = {
-        id: 99,
-        center: { x: -1, y: 0 },
-        half: { x: 0.1, y: 0.1 },
-        angle: 0,
-        velocity: { x: 6, y: 0 },
-        restitution: 0,
-        friction: 0,
-        mass: 1,
-      }
-
-      system.addBody(fastBody)
-
-      return { system, body: fastBody }
-    }
-
-    default: {
-      const _exhaustive: never = id
-      throw new Error(`Unknown rigid scenario id: ${_exhaustive}`)
-    }
+  if (id === 'rigid-stack-rest') {
+    return { system, topBody: layout.bodies[layout.bodies.length - 1] }
   }
+  return { system, body: layout.bodies[0] }
 }

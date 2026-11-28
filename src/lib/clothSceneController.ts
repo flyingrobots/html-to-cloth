@@ -930,7 +930,17 @@ export class ClothSceneController {
     this.worldRenderer = new WorldRendererSystem({ view: this.domToWebGL, camera: this.cameraSystem })
     // Render-only systems: debug overlay + render settings (e.g., wireframe)
     this.overlayState = new DebugOverlayState()
-    this.overlaySystem = new DebugOverlaySystem({ view: this.domToWebGL, state: this.overlayState })
+    this.overlaySystem = new DebugOverlaySystem({
+      view: this.domToWebGL,
+      state: this.overlayState,
+      sources: {
+        getSimSnapshot: () => {
+          const snapshot = this.simulationSystem.getSnapshot()
+          return this.isSimSnapshot(snapshot) ? snapshot : undefined
+        },
+        getRigidBodies: () => this.physicsSystem?.debugGetRigidBodies() ?? [],
+      },
+    })
     this.renderSettingsState = new RenderSettingsState()
     this.renderSettingsSystem = new RenderSettingsSystem({ view: this.domToWebGL, state: this.renderSettingsState })
     // Wireframe overlay pass (driven by render settings)
@@ -1120,8 +1130,14 @@ export class ClothSceneController {
     this.sandboxObjects.delete(obj)
   }
 
-  /** Removes all sandbox-managed scene objects (used on dispose/scene swap). */
+  /** Adds a static box in world metres for the current sandbox scene (a floor or wall). */
+  addSandboxStaticBox(box: { min: { x: number; y: number }; max: { x: number; y: number } }) {
+    this.collisionSystem.addStaticBox(box)
+  }
+
+  /** Removes all sandbox-managed scene objects and static boxes (used on dispose/scene swap). */
   clearSandboxObjects() {
+    this.collisionSystem.clearStaticBoxes()
     for (const obj of this.sandboxObjects.values()) {
       try {
         this.domToWebGL?.removeMesh(obj)

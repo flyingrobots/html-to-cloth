@@ -24,7 +24,16 @@ export type RigidBody = {
   friction: number
   /** Optional override: force CCD on (true) or off (false) regardless of speed threshold. */
   ccd?: boolean
+  /** Multiplier on world gravity for this body (default 1; 0 makes it float). */
+  gravityScale?: number
 }
+
+/** Passes over all contacts per step; each pass halves the error left in a resting stack. */
+const CONTACT_ITERATIONS = 8
+/** Impacts slower than this (m/s) do not bounce, so resting contacts settle instead of buzzing. */
+const RESTING_SPEED = 0.5
+/** A sleeping body is treated as immovable unless something hits it faster than this (m/s). */
+const WAKE_SPEED = 0.1
 
 export class RigidStaticSystem implements EngineSystem {
   id?: string
@@ -161,85 +170,104 @@ export class RigidStaticSystem implements EngineSystem {
       }
 
       // Integrate velocity (gravity in -Y canonical) and position
-      b.velocity.y -= this.gravity * dt
+      b.velocity.y -= this.gravity * (b.gravityScale ?? 1) * dt
       const speedSqAfter = b.velocity.x * b.velocity.x + b.velocity.y * b.velocity.y
 
-      let ccdHit: { normal: { x: number; y: number }; point?: { x: number; y: number }; obstacleVelocity?: { x: number; y: number } } | null = null
       if (this.shouldUseCcd(b, speedSqAfter) && ccdObstacles.length > 0) {
         const sweep = this.advanceBodyWithCcd(b, dt, ccdObstacles)
         if (sweep?.collided) {
-          ccdHit = { normal: sweep.normal, point: (sweep as any).point, obstacleVelocity: sweep.obstacleVelocity }
+          this.applyCcdVelocityResponse(b, sweep.normal, sweep.obstacleVelocity)
+          const point = (sweep as { point?: { x: number; y: number } }).point
+          publishCollisionV2(this.bus, 'fixedEnd', {
+            entityAId: b.id >>> 0,
+            entityBId: 0,
+            normal: sweep.normal,
+            contact: point ?? {
+              x: b.center.x - sweep.normal.x * b.half.x,
+              y: b.center.y - sweep.normal.y * b.half.y,
+            },
+            depth: this.ccdEpsilon,
+          })
         }
       } else {
         b.center.x += b.velocity.x * dt
         b.center.y += b.velocity.y * dt
       }
-
-      const obb: SatObb = { center: b.center, half: b.half, rotation: b.angle }
-      let hadCollision = false
-      for (const box of aabbs) {
-        const res = obbVsAabb(obb, box)
-        if (!res.collided) continue
-        hadCollision = true
-        // Separate along MTV to resolve overlap (simple positional correction)
-        b.center.x += res.mtv.x
-        b.center.y += res.mtv.y
-        // Compute linear impulse along normal (static surface)
-        let n = res.normal
-        const mass = b.mass && b.mass > 0 ? b.mass : 1
-        const invMass = 1 / mass
-        // Relative velocity at contact (ignore angular term in static-first lane)
-        let vn = b.velocity.x * n.x + b.velocity.y * n.y
-        // Ensure normal opposes incoming velocity for impulse calculation
-        if (vn > 0) { n = { x: -n.x, y: -n.y }; vn = -vn }
-        if (vn < 0) {
-          const e = Math.max(0, Math.min(1, b.restitution))
-          const jn = invMass > 0 ? (-(1 + e) * vn) / invMass : 0
-          // Apply normal impulse
-          b.velocity.x += (jn * n.x) * invMass
-          b.velocity.y += (jn * n.y) * invMass
-          // Tangential friction impulse
-          const t = { x: -n.y, y: n.x }
-          const vt = b.velocity.x * t.x + b.velocity.y * t.y
-          const mu = Math.max(0, Math.min(1, b.friction))
-          const jt = -vt / (invMass > 0 ? 1 / invMass : 1)
-          const jtClamped = Math.max(-mu * jn, Math.min(mu * jn, jt))
-          b.velocity.x += (jtClamped * t.x) * invMass
-          b.velocity.y += (jtClamped * t.y) * invMass
-        }
-        // Approximate contact point along normal at box boundary (for event payload)
-        const contact = { x: b.center.x - n.x * b.half.x, y: b.center.y - n.y * b.half.y }
-        publishCollisionV2(this.bus, 'fixedEnd', {
-          entityAId: b.id >>> 0,
-          entityBId: 0,
-          normal: n,
-          contact,
-          depth: Math.hypot(res.mtv.x, res.mtv.y),
-        })
-      }
-
-      if (ccdHit && !hadCollision) {
-        this.applyCcdVelocityResponse(b, ccdHit.normal, ccdHit.obstacleVelocity ?? { x: 0, y: 0 })
-        const contact = ccdHit.point ?? {
-          x: b.center.x - ccdHit.normal.x * b.half.x,
-          y: b.center.y - ccdHit.normal.y * b.half.y,
-        }
-        publishCollisionV2(this.bus, 'fixedEnd', {
-          entityAId: b.id >>> 0,
-          entityBId: 0,
-          normal: ccdHit.normal,
-          contact,
-          depth: this.ccdEpsilon,
-        })
-      }
     }
 
-    if (this.enableDynamicPairs && this.bodies.length > 1) {
-      this.resolveDynamicPairs()
+    // Massless bodies never move, so everything else collides with them as with static boxes.
+    const obstacles = aabbs.slice()
+    for (const b of this.bodies) {
+      if (this.isStaticObstacle(b)) obstacles.push(this.boundsOf(b))
+    }
+
+    for (let iteration = 0; iteration < CONTACT_ITERATIONS; iteration++) {
+      const publish = iteration === 0
+      this.resolveStaticContacts(obstacles, publish)
+      if (this.enableDynamicPairs && this.bodies.length > 1) {
+        this.resolveDynamicPairs(publish)
+      }
+    }
+    // Finish on the static pass so pair corrections never leave a body inside a static box.
+    this.resolveStaticContacts(obstacles, false)
+  }
+
+  private isSleeping(body: RigidBody) {
+    return this.sleepState.get(body)?.sleeping === true
+  }
+
+  /** Axis-aligned bounds of a body, covering its rotated corners. */
+  private boundsOf(body: RigidBody): AABB {
+    const c = Math.abs(Math.cos(body.angle))
+    const s = Math.abs(Math.sin(body.angle))
+    const ex = c * body.half.x + s * body.half.y
+    const ey = s * body.half.x + c * body.half.y
+    return {
+      min: { x: body.center.x - ex, y: body.center.y - ey },
+      max: { x: body.center.x + ex, y: body.center.y + ey },
     }
   }
 
-  private resolveDynamicPairs() {
+  /** Pushes every awake dynamic body out of the static boxes and cancels its velocity into them. */
+  private resolveStaticContacts(obstacles: AABB[], publish: boolean) {
+    for (const b of this.bodies) {
+      if (this.isStaticObstacle(b) || this.isSleeping(b)) continue
+      const obb: SatObb = { center: b.center, half: b.half, rotation: b.angle }
+      for (const box of obstacles) {
+        const res = obbVsAabb(obb, box)
+        if (!res.collided) continue
+        // SAT reports the normal pointing into the box; the body leaves the opposite way.
+        const out = { x: -res.normal.x, y: -res.normal.y }
+        b.center.x += out.x * res.depth
+        b.center.y += out.y * res.depth
+        const vn = b.velocity.x * out.x + b.velocity.y * out.y
+        if (vn < 0) {
+          const e = -vn < RESTING_SPEED ? 0 : Math.max(0, Math.min(1, b.restitution))
+          const jn = -(1 + e) * vn
+          b.velocity.x += jn * out.x
+          b.velocity.y += jn * out.y
+          // Coulomb friction along the surface, limited by the normal impulse.
+          const t = { x: -out.y, y: out.x }
+          const vt = b.velocity.x * t.x + b.velocity.y * t.y
+          const mu = Math.max(0, Math.min(1, b.friction))
+          const jt = Math.max(-mu * jn, Math.min(mu * jn, -vt))
+          b.velocity.x += jt * t.x
+          b.velocity.y += jt * t.y
+        }
+        if (publish) {
+          publishCollisionV2(this.bus, 'fixedEnd', {
+            entityAId: b.id >>> 0,
+            entityBId: 0,
+            normal: out,
+            contact: { x: b.center.x - out.x * b.half.x, y: b.center.y - out.y * b.half.y },
+            depth: res.depth,
+          })
+        }
+      }
+    }
+  }
+
+  private resolveDynamicPairs(publish: boolean) {
     const bodies = this.bodies
     const n = bodies.length
     for (let i = 0; i < n; i++) {
@@ -248,7 +276,8 @@ export class RigidStaticSystem implements EngineSystem {
       for (let j = i + 1; j < n; j++) {
         const b = bodies[j]
         if (this.isStaticObstacle(b)) continue
-        this.handleDynamicPair(a, b)
+        if (this.isSleeping(a) && this.isSleeping(b)) continue
+        this.handleDynamicPair(a, b, publish)
       }
     }
   }
@@ -261,7 +290,7 @@ export class RigidStaticSystem implements EngineSystem {
     }
   }
 
-  private handleDynamicPair(a: RigidBody, b: RigidBody) {
+  private handleDynamicPair(a: RigidBody, b: RigidBody, publish: boolean) {
     // Treat dynamic bodies as OBBs and use the same SAT helper as static collisions.
     const obbA: SatObb = { center: { x: a.center.x, y: a.center.y }, half: a.half, rotation: a.angle }
     const obbB: SatObb = { center: { x: b.center.x, y: b.center.y }, half: b.half, rotation: b.angle }
@@ -278,86 +307,73 @@ export class RigidStaticSystem implements EngineSystem {
     // Choose the shallower penetration as the contact frame to reduce jitter.
     const useAB = resAB.collided && (!resBA.collided || resAB.depth <= resBA.depth)
     const depth = useAB ? resAB.depth : resBA.depth
-    let normal = useAB ? resAB.normal : { x: -resBA.normal.x, y: -resBA.normal.y }
-
-    const halfDepth = depth * 0.5
-    a.center.x -= normal.x * halfDepth
-    a.center.y -= normal.y * halfDepth
-    b.center.x += normal.x * halfDepth
-    b.center.y += normal.y * halfDepth
-
-    const massA = a.mass && a.mass > 0 ? a.mass : 1
-    const massB = b.mass && b.mass > 0 ? b.mass : 1
-    const invMassA = 1 / massA
-    const invMassB = 1 / massB
+    // Unit normal pointing from A toward B.
+    const normal = useAB ? resAB.normal : { x: -resBA.normal.x, y: -resBA.normal.y }
 
     const relVelX = a.velocity.x - b.velocity.x
     const relVelY = a.velocity.y - b.velocity.y
-    let vn = relVelX * normal.x + relVelY * normal.y
-    if (vn > 0) {
-      normal = { x: -normal.x, y: -normal.y }
-      vn = -vn
-    }
-    if (vn < 0) {
-      const restitution = Math.max(
-        0,
-        Math.min(1, ((a.restitution ?? 0) + (b.restitution ?? 0)) * 0.5)
-      )
-      const jn = (-(1 + restitution) * vn) / (invMassA + invMassB)
-      const jx = jn * normal.x
-      const jy = jn * normal.y
+    // Positive when the two bodies are closing on each other.
+    const closing = relVelX * normal.x + relVelY * normal.y
 
-      a.velocity.x += jx * invMassA
-      a.velocity.y += jy * invMassA
-      b.velocity.x -= jx * invMassB
-      b.velocity.y -= jy * invMassB
-
-      const tx = -normal.y
-      const ty = normal.x
-      const vt = relVelX * tx + relVelY * ty
-      const friction = Math.max(
-        0,
-        Math.min(1, ((a.friction ?? 0) + (b.friction ?? 0)) * 0.5)
-      )
-      const jt = -vt / (invMassA + invMassB)
-      const jtClamped = Math.max(-friction * jn, Math.min(friction * jn, jt))
-      const fx = jtClamped * tx
-      const fy = jtClamped * ty
-
-      a.velocity.x += fx * invMassA
-      a.velocity.y += fy * invMassA
-      b.velocity.x -= fx * invMassB
-      b.velocity.y -= fy * invMassB
-
-      // Approximate contact at midpoint between centers.
-      const contact = {
-        x: (a.center.x + b.center.x) * 0.5,
-        y: (a.center.y + b.center.y) * 0.5,
+    // A sleeping body stays put (it acts as a static box) unless it is hit hard enough to wake.
+    const aSleeping = this.isSleeping(a)
+    const bSleeping = this.isSleeping(b)
+    if ((aSleeping || bSleeping) && closing > WAKE_SPEED) {
+      for (const body of [a, b]) {
+        if (!this.isSleeping(body)) continue
+        this.markAwake(body)
+        publishWake(this.bus, 'fixedEnd', { entityId: body.id >>> 0 })
       }
-
-      publishCollisionV2(this.bus, 'fixedEnd', {
-        entityAId: a.id >>> 0,
-        entityBId: b.id >>> 0,
-        normal,
-        contact,
-        depth,
-      })
-
-      publishImpulse(this.bus, 'fixedEnd', {
-        entityId: a.id >>> 0,
-        impulse: { x: jx + fx, y: jy + fy },
-      })
-      publishImpulse(this.bus, 'fixedEnd', {
-        entityId: b.id >>> 0,
-        impulse: { x: -jx - fx, y: -jy - fy },
-      })
-
-      // Wake both bodies if they were sleeping.
-      this.markAwake(a)
-      this.markAwake(b)
-      publishWake(this.bus, 'fixedEnd', { entityId: a.id >>> 0 })
-      publishWake(this.bus, 'fixedEnd', { entityId: b.id >>> 0 })
     }
+    const invMassA = this.isSleeping(a) ? 0 : 1 / (a.mass && a.mass > 0 ? a.mass : 1)
+    const invMassB = this.isSleeping(b) ? 0 : 1 / (b.mass && b.mass > 0 ? b.mass : 1)
+    const invMassSum = invMassA + invMassB
+    if (invMassSum <= 0) return
+
+    a.center.x -= normal.x * depth * (invMassA / invMassSum)
+    a.center.y -= normal.y * depth * (invMassA / invMassSum)
+    b.center.x += normal.x * depth * (invMassB / invMassSum)
+    b.center.y += normal.y * depth * (invMassB / invMassSum)
+
+    if (closing <= 0) return
+
+    const restitution = closing < RESTING_SPEED
+      ? 0
+      : Math.max(0, Math.min(1, ((a.restitution ?? 0) + (b.restitution ?? 0)) * 0.5))
+    const jn = ((1 + restitution) * closing) / invMassSum
+    const jx = -jn * normal.x
+    const jy = -jn * normal.y
+
+    a.velocity.x += jx * invMassA
+    a.velocity.y += jy * invMassA
+    b.velocity.x -= jx * invMassB
+    b.velocity.y -= jy * invMassB
+
+    const tx = -normal.y
+    const ty = normal.x
+    const vt = (a.velocity.x - b.velocity.x) * tx + (a.velocity.y - b.velocity.y) * ty
+    const friction = Math.max(0, Math.min(1, ((a.friction ?? 0) + (b.friction ?? 0)) * 0.5))
+    const jt = Math.max(-friction * jn, Math.min(friction * jn, -vt / invMassSum))
+    const fx = jt * tx
+    const fy = jt * ty
+
+    a.velocity.x += fx * invMassA
+    a.velocity.y += fy * invMassA
+    b.velocity.x -= fx * invMassB
+    b.velocity.y -= fy * invMassB
+
+    if (!publish) return
+
+    publishCollisionV2(this.bus, 'fixedEnd', {
+      entityAId: a.id >>> 0,
+      entityBId: b.id >>> 0,
+      normal,
+      // Approximate contact at midpoint between centers.
+      contact: { x: (a.center.x + b.center.x) * 0.5, y: (a.center.y + b.center.y) * 0.5 },
+      depth,
+    })
+    publishImpulse(this.bus, 'fixedEnd', { entityId: a.id >>> 0, impulse: { x: jx + fx, y: jy + fy } })
+    publishImpulse(this.bus, 'fixedEnd', { entityId: b.id >>> 0, impulse: { x: -jx - fx, y: -jy - fy } })
   }
 
   pickAt(point: { x: number; y: number }) {
@@ -406,7 +422,22 @@ export class RigidStaticSystem implements EngineSystem {
         y: body.velocity.y - obs.velocity.y,
       }
       const sweep = advanceWithCCD(moverShape, vRel, dt, [obs.shape], { epsilon: this.ccdEpsilon })
-      if (sweep.collided && (best === null || sweep.t < best.t)) {
+      if (!sweep.collided) continue
+      if (sweep.t <= 0) {
+        // Already touching: the sweep cannot tell pressing in from sliding along or leaving, and
+        // reports a hit either way, which would freeze the body against the surface. Decide from
+        // the actual contact direction instead.
+        const contact = obbVsAabb(
+          { center: moverShape.center, half: moverShape.half, rotation: moverShape.angle },
+          this.inflate(this.shapeBounds(obs.shape), 2 * this.ccdEpsilon),
+        )
+        if (contact.collided) {
+          const pressingIn = vRel.x * contact.normal.x + vRel.y * contact.normal.y
+          if (pressingIn <= 0) continue
+          sweep.normal = { x: -contact.normal.x, y: -contact.normal.y }
+        }
+      }
+      if (best === null || sweep.t < best.t) {
         best = sweep
         bestVel = obs.velocity
       }
@@ -423,6 +454,25 @@ export class RigidStaticSystem implements EngineSystem {
     return null
   }
 
+  private shapeBounds(shape: CcdShape): AABB {
+    if (shape.kind === 'aabb') return { min: shape.min, max: shape.max }
+    const c = Math.abs(Math.cos(shape.angle))
+    const s = Math.abs(Math.sin(shape.angle))
+    const ex = c * shape.half.x + s * shape.half.y
+    const ey = s * shape.half.x + c * shape.half.y
+    return {
+      min: { x: shape.center.x - ex, y: shape.center.y - ey },
+      max: { x: shape.center.x + ex, y: shape.center.y + ey },
+    }
+  }
+
+  private inflate(box: AABB, margin: number): AABB {
+    return {
+      min: { x: box.min.x - margin, y: box.min.y - margin },
+      max: { x: box.max.x + margin, y: box.max.y + margin },
+    }
+  }
+
   private applyCcdVelocityResponse(body: RigidBody, normal: { x: number; y: number }, obstacleVelocity: { x: number; y: number }) {
     const mass = body.mass && body.mass > 0 ? body.mass : 1
     const invMass = 1 / mass
@@ -433,14 +483,23 @@ export class RigidStaticSystem implements EngineSystem {
       vnRel = -vnRel
     }
     if (vnRel < 0) {
-      const e = Math.max(0, Math.min(1, body.restitution))
+      const e = -vnRel < RESTING_SPEED ? 0 : Math.max(0, Math.min(1, body.restitution))
       const jn = invMass > 0 ? (-(1 + e) * vnRel) / invMass : 0
       body.velocity.x += (jn * n.x) * invMass
       body.velocity.y += (jn * n.y) * invMass
+      // Coulomb friction along the surface, limited by the normal impulse (as in discrete contact).
+      const t = { x: -n.y, y: n.x }
+      const vt = (body.velocity.x - obstacleVelocity.x) * t.x + (body.velocity.y - obstacleVelocity.y) * t.y
+      const mu = Math.max(0, Math.min(1, body.friction))
+      const limit = mu * jn * invMass
+      const dvt = Math.max(-limit, Math.min(limit, -vt))
+      body.velocity.x += dvt * t.x
+      body.velocity.y += dvt * t.y
     }
-    // Remove any residual inward relative component.
+    // Remove any residual inward relative component (the normal opposes the motion, so inward is
+    // negative).
     const vnAfter = (body.velocity.x - obstacleVelocity.x) * n.x + (body.velocity.y - obstacleVelocity.y) * n.y
-    if (vnAfter > 0) {
+    if (vnAfter < 0) {
       body.velocity.x -= vnAfter * n.x
       body.velocity.y -= vnAfter * n.y
     }

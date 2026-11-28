@@ -93,4 +93,16 @@ describe('SimulationScheduler', () => {
     scheduler.step(0.016)
     expect(body.updates).toBe(1)
   })
+
+  it('gives a sleeping body its sleepTick instead of an update', () => {
+    const scheduler = new SimulationScheduler()
+    const ticks: number[] = []
+    const body = Object.assign(new MockBody('napper', true), { sleepTick: (dt: number) => ticks.push(dt) })
+    scheduler.addBody(body)
+
+    scheduler.step(0.25)
+
+    expect(body.updates).toBe(0)
+    expect(ticks).toEqual([0.25])
+  })
 })
