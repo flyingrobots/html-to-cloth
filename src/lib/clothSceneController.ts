@@ -1203,8 +1203,23 @@ export class ClothSceneController {
     this.updateOverlayDebug()
   }
 
+  /**
+   * Debug UI is not part of the scene: a pointer over it must not push, wake or pick anything.
+   * That covers elements marked `data-physics-ignore` and everything Mantine renders in a portal
+   * (drawers, menus, docked panels, toasts).
+   */
+  private isOverDebugUi(event: PointerEvent) {
+    const target = event.target
+    return target instanceof Element && target.closest('[data-physics-ignore], [data-portal]') !== null
+  }
+
   private handlePointerMove(event: PointerEvent) {
     if (!this.domToWebGL) return
+    if (this.isOverDebugUi(event)) {
+      // As far as the scene is concerned the pointer has left it.
+      this.resetPointer()
+      return
+    }
     const canonical = this.domToWebGL.pointerToCanonical(event.clientX, event.clientY)
     const x = canonical.x
     const y = canonical.y
@@ -1241,7 +1256,7 @@ export class ClothSceneController {
   }
 
   private handlePointerUp(event: PointerEvent) {
-    if (!this.domToWebGL) {
+    if (!this.domToWebGL || this.isOverDebugUi(event)) {
       this.resetPointer()
       return
     }

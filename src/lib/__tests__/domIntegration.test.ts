@@ -578,6 +578,39 @@ describe('ClothSceneController DOM integration', () => {
     webgl.dispose()
   })
 
+  it('ignores the pointer while it is over debug UI, so panels never push or wake the simulation', async () => {
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const pointer = (webgl as any).pointer as { active: boolean; needsImpulse: boolean }
+    const simulation = getSimulationSystem()
+    // Two kinds of debug UI: an element marked by hand, and anything Mantine renders in a portal.
+    const panel = document.createElement('div')
+    panel.setAttribute('data-physics-ignore', '')
+    const portal = document.createElement('div')
+    portal.setAttribute('data-portal', 'true')
+    const button = document.createElement('button')
+    portal.appendChild(button)
+    document.body.append(panel, portal)
+
+    // Move over the page first, so there is live pointer state to drop.
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200 }))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 260, clientY: 220 }))
+    expect(pointer.active).toBe(true)
+    simulation.notifyPointer.mockClear()
+
+    for (const target of [panel, button]) {
+      target.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 240, bubbles: true }))
+      target.dispatchEvent(new PointerEvent('pointermove', { clientX: 360, clientY: 260, bubbles: true }))
+      target.dispatchEvent(new PointerEvent('pointerup', { clientX: 360, clientY: 260, bubbles: true }))
+    }
+
+    expect(simulation.notifyPointer).not.toHaveBeenCalled()
+    expect(pointer.active).toBe(false)
+    expect(pointer.needsImpulse).toBe(false)
+
+    webgl.dispose()
+  })
+
   it('resets pointer state and geometry before activating a cloth body', async () => {
     const webgl = new ClothSceneController()
     await webgl.init()

@@ -264,7 +264,7 @@ export function EventsPanel({
   }
 
   const panel = (
-      <Paper withBorder radius="md" shadow="sm" data-testid="events-panel" style={panelStyle}>
+      <Paper withBorder radius="md" shadow="sm" data-testid="events-panel" data-physics-ignore style={panelStyle}>
         <Group p="sm" justify="space-between" wrap="wrap" gap="xs">
           <Group
             gap="xs"
