@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../../App'
 
@@ -26,5 +26,64 @@ describe('Events panel (spec)', () => {
     // Toggle closed with modifier + E
     await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
     expect(screen.queryByText('Events')).toBeNull()
+  })
+
+  const openFloating = async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+    await user.click(await screen.findByRole('button', { name: 'Float' }))
+    return screen.getByTestId('events-panel')
+  }
+
+  it('floating: dragging the header moves the panel by the drag distance', async () => {
+    const panel = await openFloating()
+    const before = { left: parseFloat(panel.style.left), top: parseFloat(panel.style.top) }
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 300, clientY: 150 })
+    fireEvent.mouseUp(window)
+
+    expect(parseFloat(panel.style.left)).toBe(before.left + 100)
+    expect(parseFloat(panel.style.top)).toBe(before.top + 50)
+
+    // The drag ended with the mouse-up, so further movement leaves the panel alone.
+    fireEvent.mouseMove(window, { clientX: 900, clientY: 900 })
+    expect(parseFloat(panel.style.left)).toBe(before.left + 100)
+  })
+
+  it('floating: pressing a button in the header does not start a drag', async () => {
+    const panel = await openFloating()
+    const left = panel.style.left
+
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Float' }), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 300, clientY: 150 })
+    fireEvent.mouseUp(window)
+
+    expect(panel.style.left).toBe(left)
+  })
+
+  it('floating: dragging the corner grip resizes the panel', async () => {
+    const panel = await openFloating()
+    const before = { width: parseFloat(panel.style.width), height: parseFloat(panel.style.height) }
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-resize-handle'), { clientX: 500, clientY: 500 })
+    fireEvent.mouseMove(window, { clientX: 560, clientY: 540 })
+    fireEvent.mouseUp(window)
+
+    expect(parseFloat(panel.style.width)).toBe(before.width + 60)
+    expect(parseFloat(panel.style.height)).toBe(before.height + 40)
+  })
+
+  it('floating: the event list sits inside the panel instead of spilling below its background', async () => {
+    const panel = await openFloating()
+
+    // The panel is a column that clips its content; the list takes whatever height is left over.
+    expect(panel.style.display).toBe('flex')
+    expect(panel.style.flexDirection).toBe('column')
+    expect(panel.style.overflow).toBe('hidden')
+    const list = screen.getByTestId('events-panel-list')
+    expect(list.style.flexGrow).toBe('1')
+    expect(list.style.minHeight).toBe('0')
   })
 })

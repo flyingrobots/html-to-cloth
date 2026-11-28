@@ -4,6 +4,10 @@ import type { EventBus, Channel, EventHeaderView, EventReader, BusStats } from '
 import type { EngineActions } from '../engine/debug/engineActions'
 import { EventIds } from '../engine/events/ids'
 
+/** Smallest floating panel that still shows its header controls and a few rows. */
+const FLOAT_MIN_WIDTH = 360
+const FLOAT_MIN_HEIGHT = 240
+
 export function EventsPanel({
   open,
   onOpenChange,
@@ -27,9 +31,10 @@ export function EventsPanel({
   const [autoScroll, setAutoScroll] = useState(true)
   const [activeTab, setActiveTab] = useState<'stream' | 'latest' | 'stats'>('stream')
   const [panelHeight, setPanelHeight] = useState(45)
-  const [panelWidth, setPanelWidth] = useState(480)
   const [dock, setDock] = useState<'left' | 'right' | 'float'>('right')
   const [floatPos, setFloatPos] = useState<{ x: number; y: number }>({ x: 24, y: 24 })
+  /** Size of the floating panel in pixels (docked panels size from the sliders instead). */
+  const [floatSize, setFloatSize] = useState<{ width: number; height: number }>({ width: 620, height: 460 })
   const draggingRef = useRef<{ kind: 'move' | 'resize'; startX: number; startY: number; startW: number; startH: number; startPos: { x: number; y: number } } | null>(null)
   const [enabledChannels, setEnabledChannels] = useState<Record<Channel, boolean>>({ frameBegin: true, fixedEnd: true, frameEnd: true, immediate: true })
   const [enabledTypes, setEnabledTypes] = useState<Record<string, boolean>>({
@@ -198,8 +203,10 @@ export function EventsPanel({
       if (drag.kind === 'move') {
         setFloatPos({ x: Math.max(8, drag.startPos.x + dx), y: Math.max(8, drag.startPos.y + dy) })
       } else if (drag.kind === 'resize') {
-        setPanelWidth(Math.max(320, drag.startW + dx))
-        setPanelHeight(Math.max(30, Math.min(75, drag.startH + dy * 0.2)))
+        setFloatSize({
+          width: Math.max(FLOAT_MIN_WIDTH, drag.startW + dx),
+          height: Math.max(FLOAT_MIN_HEIGHT, drag.startH + dy),
+        })
       }
     }
     const onUp = () => { draggingRef.current = null }
@@ -226,29 +233,62 @@ export function EventsPanel({
 
   if (!open) return null
 
-  const affixProps = dock === 'float'
-    ? { style: { position: 'fixed', left: floatPos.x, top: floatPos.y, width: panelWidth, zIndex: 1200 } as React.CSSProperties }
-    : { position: { left: dock === 'left' ? 12 : undefined, right: dock === 'right' ? 12 : undefined, bottom: 12 } }
+  const floating = dock === 'float'
 
-  return (
-    <Affix {...affixProps}>
-      <Paper withBorder radius="md" shadow="sm" style={{ height: `${panelHeight}vh`, minHeight: 220, width: dock === 'float' ? panelWidth : undefined }}>
-        <Group p="sm" justify="space-between" wrap="nowrap">
-          <Group gap="xs" align="center" data-drag-handle="move" style={{ cursor: dock === 'float' ? 'grab' : 'default' }}>
+  /** Starts a move or resize; the window listeners above follow the mouse until it is released. */
+  const startDrag = (kind: 'move' | 'resize') => (event: React.MouseEvent) => {
+    if (!floating || event.button !== 0) return
+    // Controls inside the header keep their own behaviour.
+    if (kind === 'move' && (event.target as HTMLElement).closest('button, input, label')) return
+    event.preventDefault()
+    draggingRef.current = {
+      kind,
+      startX: event.clientX,
+      startY: event.clientY,
+      startW: floatSize.width,
+      startH: floatSize.height,
+      startPos: floatPos,
+    }
+  }
+
+  // The panel is a column that clips its content: the header takes the height it needs (it wraps
+  // when the panel is narrow) and the event list takes the rest, so nothing spills below the
+  // panel's background.
+  const panelStyle: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    ...(floating
+      ? { position: 'fixed', left: floatPos.x, top: floatPos.y, width: floatSize.width, height: floatSize.height, zIndex: 1200 }
+      : { height: `${panelHeight}vh`, minHeight: 220 }),
+  }
+
+  const panel = (
+      <Paper withBorder radius="md" shadow="sm" data-testid="events-panel" style={panelStyle}>
+        <Group p="sm" justify="space-between" wrap="wrap" gap="xs">
+          <Group
+            gap="xs"
+            align="center"
+            data-testid="events-panel-drag-handle"
+            onMouseDown={startDrag('move')}
+            style={{ cursor: floating ? 'grab' : 'default', flex: floating ? 1 : undefined, userSelect: 'none' }}
+          >
             <Text fw={600}>Events</Text>
-            <Group gap={4}>
+            <Group gap={4} wrap="nowrap">
               <Button size="xs" variant={dock === 'left' ? 'filled' : 'light'} onClick={() => setDock('left')}>Dock L</Button>
               <Button size="xs" variant={dock === 'right' ? 'filled' : 'light'} onClick={() => setDock('right')}>Dock R</Button>
               <Button size="xs" variant={dock === 'float' ? 'filled' : 'light'} onClick={() => setDock('float')}>Float</Button>
             </Group>
+            {floating ? <Text size="xs" c="dimmed">Drag here to move</Text> : null}
           </Group>
-          <Group gap="xs" wrap="nowrap">
-            <TextInput aria-label="Filter events" placeholder="Filter…" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
-            <Checkbox label="Auto-scroll" checked={autoScroll} onChange={(e) => setAutoScroll(e.currentTarget.checked)} />
-            <Button size="xs" variant="outline" onClick={() => setRows([])}>Clear</Button>
+          <Group gap="xs" wrap="wrap">
+            <TextInput aria-label="Filter events" placeholder="Filter…" value={query} onChange={(e) => setQuery(e.currentTarget.value)} style={{ minWidth: 120 }} />
+            <Checkbox label="Auto-scroll" checked={autoScroll} onChange={(e) => setAutoScroll(e.currentTarget.checked)} styles={{ label: { whiteSpace: 'nowrap' } }} />
+            <Button size="xs" variant="outline" style={{ flexShrink: 0 }} onClick={() => setRows([])}>Clear</Button>
             <Button
               size="xs"
               variant="default"
+              style={{ flexShrink: 0 }}
               onClick={() => {
                 const next = !paused
                 setPaused(next)
@@ -259,20 +299,16 @@ export function EventsPanel({
             >
               {paused ? 'Resume' : 'Pause'}
             </Button>
-            <Button size="xs" variant="default" onClick={() => onOpenChange(false)}>Close</Button>
+            <Button size="xs" variant="default" style={{ flexShrink: 0 }} onClick={() => onOpenChange(false)}>Close</Button>
           </Group>
         </Group>
-        <Group pl="sm" pr="sm" pb={6} gap="md" align="center">
-          <Text size="xs" fw={600}>Height</Text>
-          <Slider value={panelHeight} onChange={setPanelHeight} min={30} max={75} step={1} style={{ width: 200 }} marks={[{ value: 30, label: '30vh' }, { value: 50, label: '50vh' }, { value: 70, label: '70vh' }]} />
-          {dock === 'float' ? (
-            <>
-              <Text size="xs" fw={600}>Width</Text>
-              <Slider value={panelWidth} onChange={setPanelWidth} min={320} max={900} step={10} style={{ width: 200 }} marks={[{ value: 320, label: '320' }, { value: 620, label: '620' }, { value: 900, label: '900' }]} />
-              <Text size="xs" c="dimmed">Drag header to move, corner to resize</Text>
-            </>
-          ) : null}
-        </Group>
+        {floating ? null : (
+          // Docked panels are sized by this slider; a floating panel is sized by its corner grip.
+          <Group pl="sm" pr="sm" pb="lg" gap="md" align="center">
+            <Text size="xs" fw={600}>Height</Text>
+            <Slider value={panelHeight} onChange={setPanelHeight} min={30} max={75} step={1} style={{ width: 200 }} marks={[{ value: 30, label: '30vh' }, { value: 50, label: '50vh' }, { value: 70, label: '70vh' }]} />
+          </Group>
+        )}
         <Group pl="sm" pr="sm" gap="xl" wrap="wrap">
           <Group gap="xs">
             <Text size="sm" fw={600}>Channels</Text>
@@ -287,7 +323,7 @@ export function EventsPanel({
             ))}
           </Group>
         </Group>
-        <ScrollArea style={{ height: `calc(${panelHeight}vh - 180px)` }} viewportRef={scrollerRef}>
+        <ScrollArea data-testid="events-panel-list" style={{ flexGrow: 1, flexBasis: 0, minHeight: 0 }} viewportRef={scrollerRef}>
           <Tabs value={activeTab} onChange={(v) => setActiveTab(v as any)} keepMounted={false}>
             <Tabs.List>
             <Tabs.Tab value="stream">Stream</Tabs.Tab>
@@ -425,31 +461,32 @@ export function EventsPanel({
             </Tabs.Panel>
           </Tabs>
         </ScrollArea>
-        {dock === 'float'
-          ? (
-            <div
-              style={{
-                position: 'absolute',
-                right: 4,
-                bottom: 4,
-                width: 16,
-                height: 16,
-                cursor: 'nwse-resize',
-              }}
-              onMouseDown={(e) => {
-                draggingRef.current = {
-                  kind: 'resize',
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  startW: panelWidth,
-                  startH: panelHeight,
-                  startPos: floatPos,
-                }
-              }}
-            />
-          )
-          : null}
+        {floating ? (
+          <div
+            data-testid="events-panel-resize-handle"
+            aria-label="Resize events panel"
+            onMouseDown={startDrag('resize')}
+            style={{
+              position: 'absolute',
+              right: 0,
+              bottom: 0,
+              width: 18,
+              height: 18,
+              cursor: 'nwse-resize',
+              // Two diagonal strokes, the usual corner-grip mark.
+              background:
+                'linear-gradient(135deg, transparent 50%, var(--mantine-color-dimmed) 50%, var(--mantine-color-dimmed) 58%, transparent 58%, transparent 72%, var(--mantine-color-dimmed) 72%, var(--mantine-color-dimmed) 80%, transparent 80%)',
+            }}
+          />
+        ) : null}
       </Paper>
+  )
+
+  if (floating) return panel
+
+  return (
+    <Affix position={{ left: dock === 'left' ? 12 : undefined, right: dock === 'right' ? 12 : undefined, bottom: 12 }}>
+      {panel}
     </Affix>
   )
 }
