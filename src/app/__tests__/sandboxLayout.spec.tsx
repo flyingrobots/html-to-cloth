@@ -2,6 +2,7 @@ import { describe, it, beforeEach, expect } from 'vitest'
 import React from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { act } from 'react'
+import userEvent from '@testing-library/user-event'
 
 import App from '../../App'
 
@@ -61,5 +62,16 @@ describe('Sandbox navigation and layout', () => {
     // the DOM node level, so assert via querySelector instead of role lookups.
     const staticArea = document.querySelector('.rigid-static') as HTMLElement | null
     expect(staticArea).not.toBeNull()
+  })
+
+  it('selecting a test scene does not open the Events panel by itself', async () => {
+    window.history.pushState({}, '', '/sandbox')
+    await act(async () => { render(<App />) })
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /tests/i }))
+    await user.click(await screen.findByText(/C1/))
+
+    expect(screen.queryByTestId('events-panel')).toBeNull()
   })
 })

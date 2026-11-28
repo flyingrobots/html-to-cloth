@@ -14,6 +14,13 @@ export type RenderView = {
   getViewOffset?: () => { x: number; y: number }
 }
 
+/**
+ * Frame systems run in descending priority, and the renderer must run last: overlays and settings
+ * move their gizmos in `frameUpdate`, so rendering before them would draw every gizmo one frame
+ * late. Every other frame system has a priority of zero or more.
+ */
+export const RENDER_PRIORITY = -1000
+
 export type WorldRendererOptions = {
   view: RenderView
   camera: CameraSystem
@@ -38,7 +45,7 @@ export class WorldRendererSystem implements EngineSystem {
   constructor(options: WorldRendererOptions) {
     this.view = options.view
     this.camera = options.camera
-    this.priority = 10
+    this.priority = RENDER_PRIORITY
   }
 
   frameUpdate() {

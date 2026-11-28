@@ -57,4 +57,37 @@ describe('DebugOverlaySystem', () => {
     expect(state.rigidBodies[0].center.y).toBe(0.25)
     expect(state.simSnapshot?.bodies[0]).toMatchObject({ center: { x: 0, y: 0.4 }, sleeping: true })
   })
+
+  it('draws the pointer gizmo as a circle of the pointer\'s actual radius', () => {
+    const scene = new THREE.Scene()
+    const state = new DebugOverlayState()
+    const sys = new DebugOverlaySystem({ view: { camera: new THREE.OrthographicCamera(), render: vi.fn(), scene } as any, state })
+    state.visible = true
+    state.pointerRadius = 0.05
+    state.pointer.set(1, -2)
+
+    sys.frameUpdate?.(1 / 60)
+
+    const gizmo = scene.children.find((child) => child.name === 'pointer-gizmo') as THREE.LineLoop
+    expect(gizmo).toBeInstanceOf(THREE.LineLoop)
+    expect(gizmo.position.x).toBe(1)
+    expect(gizmo.position.y).toBe(-2)
+    // Oracle: a unit circle scaled by the radius, so every point lies 0.05 m from the pointer.
+    expect(gizmo.scale.x).toBeCloseTo(0.05, 6)
+    const positions = gizmo.geometry.getAttribute('position')
+    expect(Math.hypot(positions.getX(0), positions.getY(0))).toBeCloseTo(1, 6)
+  })
+
+  it('follows a change in the pointer radius', () => {
+    const scene = new THREE.Scene()
+    const state = new DebugOverlayState()
+    const sys = new DebugOverlaySystem({ view: { camera: new THREE.OrthographicCamera(), render: vi.fn(), scene } as any, state })
+    state.visible = true
+    sys.frameUpdate?.(1 / 60)
+    state.pointerRadius = 0.2
+    sys.frameUpdate?.(1 / 60)
+
+    const gizmo = scene.children.find((child) => child.name === 'pointer-gizmo') as THREE.LineLoop
+    expect(gizmo.scale.x).toBeCloseTo(0.2, 6)
+  })
 })

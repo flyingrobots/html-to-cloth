@@ -86,4 +86,18 @@ describe('Events panel (spec)', () => {
     expect(list.style.flexGrow).toBe('1')
     expect(list.style.minHeight).toBe('0')
   })
+
+  it('opens showing meaningful events only: per-frame and per-move rows are off until asked for', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+
+    // Perf rows arrive twice a frame and pointer rows on every mouse move; on by default they
+    // bury everything else and make an idle scene look busy.
+    expect(screen.getByRole('checkbox', { name: 'PerfRow' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'PointerMove' })).not.toBeChecked()
+    for (const type of ['Collision', 'Sleep', 'Pick', 'Registry', 'CcdHit']) {
+      expect(screen.getByRole('checkbox', { name: type })).toBeChecked()
+    }
+  })
 })

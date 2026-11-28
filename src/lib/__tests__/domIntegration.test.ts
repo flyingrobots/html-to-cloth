@@ -730,6 +730,26 @@ describe('ClothSceneController DOM integration', () => {
     webgl.dispose()
   })
 
+  it('sizes the pointer gizmo to the radius that the nearest active cloth is pushed with', async () => {
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const state = (webgl as any).getOverlayState?.()
+
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 150 }))
+    // Oracle: with no active cloth the default radius applies, 0.12 m.
+    expect(state.pointerRadius).toBeCloseTo(0.12, 6)
+
+    const button = document.getElementById('cta') as HTMLElement
+    // This element asks for its own pointer radius, so the gizmo must show that, not the default.
+    button.dataset.clothImpulseRadius = '0.05'
+    button.dispatchEvent(new MouseEvent('click'))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 210, clientY: 160 }))
+
+    expect(state.pointerRadius).toBeCloseTo(0.05, 6)
+
+    webgl.dispose()
+  })
+
   it('updates overlay pointer state on pointer move and resets on leave', async () => {
     const webgl = new ClothSceneController()
     await webgl.init()

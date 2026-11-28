@@ -696,7 +696,6 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
     setDrawSleep(overlayPreset.drawSleep ?? false)
     setDrawPins(overlayPreset.drawPins ?? false)
     setDrawWake(overlayPreset.drawWake ?? false)
-    setEventsOpen(true)
     if (typeof preset.cameraZoom === 'number') {
       setCameraZoom(preset.cameraZoom)
     }

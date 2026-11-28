@@ -38,8 +38,10 @@ export function EventsPanel({
   const draggingRef = useRef<{ kind: 'move' | 'resize'; startX: number; startY: number; startW: number; startH: number; startPos: { x: number; y: number } } | null>(null)
   const [enabledChannels, setEnabledChannels] = useState<Record<Channel, boolean>>({ frameBegin: true, fixedEnd: true, frameEnd: true, immediate: true })
   const [enabledTypes, setEnabledTypes] = useState<Record<string, boolean>>({
-    PointerMove: true,
-    PerfRow: true,
+    // Off by default: perf rows arrive twice a frame and pointer rows on every mouse move, which
+    // buries the events that mean something and makes an idle scene look busy.
+    PointerMove: false,
+    PerfRow: false,
     CcdHit: true,
     Collision: true,
     Registry: true,

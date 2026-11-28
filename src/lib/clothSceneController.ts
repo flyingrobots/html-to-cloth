@@ -21,9 +21,9 @@ import { SimulationSystem } from '../engine/systems/simulationSystem'
 import { SimulationRunner } from '../engine/simulationRunner'
 import { EntityManager } from '../engine/entity/entityManager'
 import { CameraSystem } from '../engine/camera/CameraSystem'
-import { WorldRendererSystem } from '../engine/render/worldRendererSystem'
+import { WorldRendererSystem, RENDER_PRIORITY } from '../engine/render/worldRendererSystem'
 import { DebugOverlaySystem } from '../engine/render/DebugOverlaySystem'
-import { DebugOverlayState } from '../engine/render/DebugOverlayState'
+import { DebugOverlayState, DEFAULT_POINTER_RADIUS } from '../engine/render/DebugOverlayState'
 import { RenderSettingsSystem } from '../engine/render/RenderSettingsSystem'
 import { RenderSettingsState } from '../engine/render/RenderSettingsState'
 import { WireframeOverlaySystem } from '../engine/render/WireframeOverlaySystem'
@@ -355,7 +355,8 @@ class ClothBodyAdapter implements SimBody, Component {
     }
   }
 
-  private getImpulseRadius() {
+  /** World-space radius of the pointer's push on this cloth, in metres. */
+  getImpulseRadius() {
     const attr = this.item.element.dataset.clothImpulseRadius
     const parsed = attr ? Number.parseFloat(attr) : NaN
     if (!Number.isNaN(parsed) && parsed > 0) {
@@ -365,7 +366,6 @@ class ClothBodyAdapter implements SimBody, Component {
     const base = Math.min(widthMeters || 0, heightMeters || 0)
     // Never smaller than a fingertip (about 20 px at 256 px/m); larger elements scale it up.
     const MIN_POINTER_RADIUS = 0.08
-    const DEFAULT_POINTER_RADIUS = 0.12
     if (base > 0) {
       return Math.max(MIN_POINTER_RADIUS, base / 12)
     }
@@ -981,7 +981,7 @@ export class ClothSceneController {
     })
     this.engine.addSystem(this.worldRenderer, {
       id: ClothSceneController.RENDERER_SYSTEM_ID,
-      priority: 10,
+      priority: RENDER_PRIORITY,
       allowWhilePaused: true,
     })
     this.engine.addSystem(this.overlaySystem, {
@@ -1235,6 +1235,7 @@ export class ClothSceneController {
       this.pointer.active = true
       this.pointer.previous.copy(this.pointer.position)
       this.simulationSystem.notifyPointer(this.pointer.position)
+      this.syncPointerGizmoRadius()
       return
     }
 
@@ -1247,7 +1248,33 @@ export class ClothSceneController {
 
     this.simulationSystem.notifyPointer(this.pointer.position)
     this.updateOverlayDebug()
-    // overlay pointer updated elsewhere
+    this.syncPointerGizmoRadius()
+  }
+
+  /**
+   * The pointer gizmo shows the area the pointer pushes. That radius belongs to each cloth (it
+   * scales with the element), so show the one for the active cloth nearest the pointer.
+   */
+  private syncPointerGizmoRadius() {
+    if (!this.overlayState) return
+    const adapters: ClothBodyAdapter[] = []
+    for (const item of this.items.values()) {
+      if (item.isActive && item.adapter) adapters.push(item.adapter)
+    }
+    let chosen = adapters[0]
+    if (adapters.length > 1) {
+      // Only measure when there is a choice to make.
+      let nearest = Infinity
+      for (const adapter of adapters) {
+        const center = adapter.getBoundingSphere().center
+        const distance = Math.hypot(center.x - this.pointer.position.x, center.y - this.pointer.position.y)
+        if (distance < nearest) {
+          nearest = distance
+          chosen = adapter
+        }
+      }
+    }
+    this.overlayState.pointerRadius = chosen ? chosen.getImpulseRadius() : DEFAULT_POINTER_RADIUS
   }
 
   private handlePointerUp(event: PointerEvent) {
