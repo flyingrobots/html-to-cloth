@@ -196,6 +196,8 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [x] Refresh collision boxes before the overlay on scroll, so outlines follow their elements.
 - [x] World space is page space: DOM-backed bodies keep their world coordinates under scroll and the camera pans by the scroll offset (`viewOffsetMeters`).
 - [x] Start C1 as an unstretched lifted flap (`ClothPhysics.reshape`); the old billow over-stretched the fabric, which snapped and crumpled on the first step.
+- [x] Mount the canvas in page flow (sticky anchor) instead of `position: fixed`, so it moves with the page during elastic overscroll.
+- [ ] Confirm on a trackpad that the drawing stays on its elements during the overscroll bounce (cannot be simulated headlessly).
 - [ ] Update `qa/sandbox-scenes.e2e.spec.ts` for the new scenes and run it (Playwright browsers are not installed locally).
 - [ ] Rotate rigid bodies on contact (they stay axis-aligned; angular velocity is unused).
 

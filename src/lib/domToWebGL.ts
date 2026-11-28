@@ -33,6 +33,8 @@ export class DOMToWebGL {
 
   private container: HTMLElement
   private html2canvasRef: typeof import('html2canvas')['default'] | null = null
+  /** Sticky element at the page top that the canvas hangs from; see the constructor. */
+  private anchor: HTMLDivElement
   private viewportWidth: number
   private viewportHeight: number
 
@@ -63,15 +65,33 @@ export class DOMToWebGL {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.setSize(this.viewportWidth, this.viewportHeight)
     const style = (this.renderer.domElement as any).style ?? ((this.renderer.domElement as any).style = {})
-    style.position = 'fixed'
+    style.position = 'absolute'
     style.top = '0'
     style.left = '0'
     style.pointerEvents = 'none'
     style.width = '100vw'
     style.height = '100vh'
-    // Layering: keep the WebGL overlay above page DOM but below the debug Drawer.
-    // The Drawer in App uses zIndex=2100, so 1000 keeps this safely underneath.
-    style.zIndex = '1000'
+
+    // The canvas hangs from a sticky anchor at the top of the page instead of being
+    // `position: fixed`. Both keep it over the viewport while scrolling, but a fixed canvas stays
+    // put during the browser's elastic overscroll while the page slides under it; the anchor is
+    // part of the page, so the drawing bounces with the elements it is drawn over.
+    this.anchor = document.createElement('div')
+    this.anchor.dataset.clothStage = ''
+    Object.assign(this.anchor.style, {
+      position: 'sticky',
+      top: '0px',
+      left: '0px',
+      width: '0px',
+      // One pixel tall with the pixel taken back: an empty zero-height block would let the page's
+      // top margin collapse through it and push it (and the canvas) down from the page top.
+      height: '1px',
+      marginBottom: '-1px',
+      pointerEvents: 'none',
+      // Layering: above page DOM but below the debug Drawer (zIndex 2100 in App).
+      zIndex: '1000',
+    })
+    this.anchor.appendChild(this.renderer.domElement)
 
     this.rootGroup = new THREE.Group()
     this.scene.add(this.rootGroup)
@@ -81,15 +101,18 @@ export class DOMToWebGL {
   }
 
   attach() {
-    if (!this.container.contains(this.renderer.domElement)) {
-      this.container.appendChild(this.renderer.domElement)
+    if (!this.anchor.contains(this.renderer.domElement)) {
+      this.anchor.appendChild(this.renderer.domElement)
+    }
+    // First in the container, so the anchor sticks for the container's whole height.
+    if (this.container.firstChild !== this.anchor) {
+      this.container.insertBefore(this.anchor, this.container.firstChild)
     }
   }
 
   detach() {
-    if (this.renderer.domElement.parentElement) {
-      this.renderer.domElement.parentElement.removeChild(this.renderer.domElement)
-    }
+    this.anchor.remove()
+    this.renderer.domElement.remove()
     // Restore global monkey patches to be a good citizen during hot reloads/tests.
     try { restoreHtml2CanvasInterception() } catch { /* no-op */ }
   }

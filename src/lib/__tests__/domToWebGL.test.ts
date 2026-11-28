@@ -245,4 +245,28 @@ describe('DOMToWebGL canonical mapping', () => {
     expect(offset).toEqual({ x: 0, y: -1 })
     dom.detach()
   })
+
+  it('mounts the canvas in page flow, stuck to the viewport top, rather than fixed to the screen', () => {
+    // A fixed canvas stays put while the browser's elastic overscroll slides the page under it. A
+    // sticky anchor is part of the page, so the drawing bounces with the elements it is drawn over.
+    document.body.appendChild(document.createElement('main'))
+    const dom = new DOMToWebGL(document.body)
+
+    const canvas = dom.renderer.domElement
+    const anchor = canvas.parentElement as HTMLElement
+    expect(anchor).not.toBe(document.body)
+    expect(anchor.style.position).toBe('sticky')
+    expect(anchor.style.top).toBe('0px')
+    // Takes no room in the layout, yet is not an empty block that margins could collapse through.
+    expect(anchor.style.height).toBe('1px')
+    expect(anchor.style.marginBottom).toBe('-1px')
+    expect(anchor.style.pointerEvents).toBe('none')
+    // First in the page, so it sticks for the page's whole height.
+    expect(document.body.firstElementChild).toBe(anchor)
+    expect(canvas.style.position).toBe('absolute')
+
+    dom.detach()
+    expect(document.body.contains(anchor)).toBe(false)
+    expect(document.body.contains(canvas)).toBe(false)
+  })
 })
