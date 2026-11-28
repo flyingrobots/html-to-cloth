@@ -176,7 +176,7 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [x] Always start in real time; a pause from an earlier visit is no longer restored from `localStorage`.
 - [x] Refresh sleep circles and rigid outlines every frame (they only updated on pointer moves).
 - [x] Remove the stray yellow line: the CCD demo wall is drawn only while the probe demo is on.
-- [ ] Re-sync `package-lock.json` with `package.json` (Mantine 7 vs 8) so `npm ci` works again.
+- [ ] Re-sync `package-lock.json` with `package.json` (Mantine 7 vs 8) so `npm ci` works again. **CRITICAL (`AO.2`):** CI fails at this step on every run, on `main` and on pull requests, so lint, build and tests never run there. See "Open owner decisions".
 - [ ] Optional: cloth self-collision, so piled fabric keeps some thickness.
 
 ### N2.5 Sandbox Scenes That Work (rigid contact and scene wiring)
@@ -205,6 +205,22 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [ ] Update `qa/sandbox-scenes.e2e.spec.ts` for the new scenes and run it (Playwright browsers are not installed locally).
 - [ ] Rotate rigid bodies on contact (they stay axis-aligned; angular velocity is unused).
 
+### N2.6 Mined from old branches (accepted 2026-11-28)
+
+Ideas accepted from a review of the four unmerged branches (`feat/world-sleep-guard-and-tessellation-options`, `feat/physics-registry`, `feat/xforms`, `feat/mantine-migration`). Labels such as `FB.SHOULD.1` refer to the review receipt of 2026-11-28.
+
+Mining rule: almost none of this has tests on its branch, and several pieces are woven into code `main` has since replaced. Treat each branch as a description of the idea. Write the failing spec on `main` first, then re-implement; do not port files.
+
+- [ ] Lazy capture (`FB.SHOULD.1`): do not rasterise or mount a `.cloth-enabled` element until it is activated. Today every such element is captured at page load. Reference: `7c0c0ee`, `902dc01` on world-sleep-guard.
+- [ ] Per-element physics attributes that take effect (`FB.SHOULD.2`): density, damping, iterations, substeps, turbulence, pin and release for cloth. Today only `data-cloth-impulse-radius` and `data-cloth-impulse-strength` do anything; the registry parses mass, restitution, friction, shape and damping and nothing reads them. Reference: `_computePhysics` in `src/lib/domToWebGL.js` on xforms.
+  - [ ] Turn `.rigid-dynamic` DOM elements into rigid bodies, so the parsed mass, restitution and friction have something to act on (`AO.1`, adopted: the rigid attributes cannot take effect without it).
+  - [ ] Document the attributes in the README only once they work.
+- [ ] Apply `WorldBody` rotation in the local↔world transforms, with setters (`FB.SHOULD.3`). Today the rotation is stored and copied to the mesh but the conversions ignore it. Prerequisite for rotating rigid bodies on contact (N2.5). Reference: `02aac73` on world-sleep-guard. The mass, inertia and velocity fields of the xforms version are not part of this task.
+- [ ] Capture-first swap (`FB.COULD.4`): build the replacement mesh before destroying the old one, and recapture once layout has settled, so a re-tessellate or resize leaves no gap. Reference: `cc229d2`, `2e85cef` on world-sleep-guard.
+- [ ] Wire the tessellation auto/min/max settings (`FB.COULD.5`): `computeAutoSegments` reads them but no setter or control writes them. Reference: `1644909`, `09220bf` on world-sleep-guard, including its spec "honors tessellation auto toggle and min/max caps".
+- [ ] Wake sleeping bodies when gravity changes (`FB.COULD.7`). Reference: `d95d41f` on world-sleep-guard.
+- [ ] Stop the debug presets from setting camera zoom (`FB.COULD.8`): `src/app/presets.ts` still sets 1.2 and 0.9, which slides world outlines off their DOM elements, the fault already removed from the scene presets in N2.5.
+
 ---
 
 ## Milestone N3 – Tooling & Observability Upgrades
@@ -231,6 +247,10 @@ Goal: turn the debug UI and event system into a rich toolkit for understanding a
 - [ ] Benchmark the EventBus:
   - [ ] Synthetic producers/consumers @ 60 Hz with stress scenes.
   - [ ] Ensure overhead fits within perf budgets defined in PROJECT_NEWTON.
+
+### N3.3 Performance budgets (mined, `FB.COULD.6`)
+
+- [ ] Keep a rolling average per system and an optional millisecond budget for each; show the table and mark rows that are over budget. Today perf rows reach the Events panel with no averages and no budgets. Reference: `perfMonitor.ts` and `PerfOverlay.tsx` on physics-registry (about 80 lines, no tests). Build it on the existing event bus, not as a second mechanism.
 
 ---
 
@@ -296,6 +316,29 @@ Goal: centralize discovery of physics-relevant DOM nodes and surface descriptors
 - [ ] Tests:
   - [ ] `physicsRegistry.spec`: discovery from a test DOM, descriptor diffing, events on resize.
   - [ ] Integration test: inspector or controller subscribes and receives `registry:update` events when DOM changes.
+
+---
+
+## Open owner decisions
+
+These are flagged CRITICAL in the review receipt of 2026-11-28. They change what can merge, or what can change unnoticed, so they are recorded here as open questions for the owner and are not scheduled.
+
+- **CRITICAL (`AO.2`): CI is not checking anything.** Every recent run fails at `npm ci` because the lockfile is out of sync, so the later steps are skipped. Decision needed: regenerate the lockfile (it changes about 6,000 lines and needs network access), and then decide what to do about the lint errors already in the repository, which would be the next step to fail.
+- **CRITICAL (`FB.DONT.20`): PR-policy workflow.** `feat/physics-registry` has a GitHub Action that fails a pull request with no milestone or no changed test file. It was not adopted: it gates merges, and `AGENTS.md` describes main-only development. Decision needed: whether the repository should gate pull requests this way now that `main` has a pull-request rule.
+- **CRITICAL (`FB.DONT.21`): `scripts/gh_newton.sh`.** `feat/world-sleep-guard-and-tessellation-options` has a script that creates a milestone, labels and issues through `gh`. It was not adopted and has not been run in this review. Decision needed: none unless someone wants it; recorded so that nobody runs it unreviewed.
+
+---
+
+## Cool Ideas (not scheduled)
+
+Ideas worth keeping from the old branches that are not accepted as work yet. These are plain notes, not tasks; promote one into a milestone above when it is wanted.
+
+- **Fat-AABB broad phase** (`FB.COOL-IDEA.9`): wake a sleeping body when a mover's swept path crosses its bounding box padded by a margin that grows with speed, instead of the current sphere sweep. Comes with a mode switch and overlays for the padded boxes. About 370 lines on world-sleep-guard (`5ce7e0a`, `a259175`), no tests. Pays off once many bodies interact.
+- **Clothify and restore** (`FB.COOL-IDEA.10`): turn any element, including the debug panel, into cloth on demand and put it back as a static mesh afterwards. `59b8882`, `5b07ea9` on world-sleep-guard; depends on the old pool API.
+- **Unbuilt ideas in the Project Newton notes** (`FB.COOL-IDEA.11`): "Sandman" sleeper reset, type glyphs, GSAP windows, "Clothify All". They exist only as planning text in `docs/ROADMAP_PROJECT_NEWTON.md` and `docs/issues/*.md` on world-sleep-guard.
+- **Layout anchors** (`FB.COOL-IDEA.12`): `data-cloth-anchor`, scale and padding per element, so meshes are repositioned on resize from stored offsets without re-measuring the DOM. About 150 lines and two specs on xforms.
+- **Synthesised doctype for the capture clone** (`FB.COOL-IDEA.13`): give the html2canvas clone an HTML5 doctype when the page has none, so it does not render in quirks mode. `ff2e244` on world-sleep-guard.
+- **World velocity for cloth** (`FB.COOL-IDEA.14`): track each cloth's velocity in world space and use it as a second sleep threshold. On xforms; overlaps the world sleep guard `main` already has.
 
 ---
 
@@ -427,3 +470,4 @@ This section records changes made to `ROADMAP.md` itself. New entries should be 
 - **2026-11-28**
   - Added N2.4 Fabric Realism with completed solver, shading, collision and scenario tasks, plus open follow-ups (e2e run, overlay staleness, lockfile sync, self-collision).
   - Added N2.5 Sandbox Scenes That Work (rigid contact rewrite, shared scene layouts, C1/C2 redesign); closed the two N2.4 overlay follow-ups.
+  - Reviewed the four unmerged branches as feedback on this roadmap: added N2.6 (seven accepted tasks) and N3.3 (performance budgets), a "Cool Ideas" section (six ideas, not scheduled) and "Open owner decisions" (three CRITICAL items).
