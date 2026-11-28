@@ -75,5 +75,24 @@ describe('PhysicsRegistry', () => {
     registry.discover(document)
     expect(events.some((e) => e.type === 'registry:remove')).toBe(true)
   })
-})
 
+  it('does not register marked elements that sit inside debug UI', () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    const panel = document.createElement('div')
+    panel.setAttribute('data-physics-ignore', '')
+    const inPanel = document.createElement('button')
+    inPanel.className = 'cloth-enabled'
+    ;(inPanel as any).getBoundingClientRect = () => mockRect(0, 0, 80, 30)
+    panel.appendChild(inPanel)
+    root.appendChild(panel)
+    const onPage = document.createElement('button')
+    onPage.className = 'cloth-enabled'
+    ;(onPage as any).getBoundingClientRect = () => mockRect(10, 20, 200, 100)
+    root.appendChild(onPage)
+
+    registry.discover(document)
+
+    expect(registry.entries()).toHaveLength(1)
+    expect(events.filter((e) => e.type === 'registry:add')).toHaveLength(1)
+  })
+})

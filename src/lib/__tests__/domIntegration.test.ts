@@ -578,6 +578,24 @@ describe('ClothSceneController DOM integration', () => {
     webgl.dispose()
   })
 
+  it('does not turn marked elements inside debug UI into cloth or static bodies', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    const panel = document.createElement('div')
+    panel.setAttribute('data-physics-ignore', '')
+    panel.innerHTML = '<button id="panel-cloth" class="cloth-enabled">Pause</button><textarea id="panel-floor" class="rigid-static"></textarea>'
+    document.body.appendChild(panel)
+
+    const webgl = new ClothSceneController()
+    await webgl.init()
+
+    const prepared = poolMocks.prepare.mock.calls.map((call) => (call[0] as HTMLElement).id)
+    expect(prepared).toEqual(['cta'])
+    const statics = collisionMocks.addStaticBody.mock.calls.map((call) => (call[0] as HTMLElement).id)
+    expect(statics).not.toContain('panel-floor')
+
+    webgl.dispose()
+  })
+
   it('ignores the pointer while it is over debug UI, so panels never push or wake the simulation', async () => {
     const webgl = new ClothSceneController()
     await webgl.init()

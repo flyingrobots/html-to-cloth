@@ -496,7 +496,8 @@ function SandboxHero({
   const playPauseLabel = realTime ? 'Pause (toggle real-time)' : 'Play (toggle real-time)'
   return (
     <>
-      <Group justify="center" gap="sm" mt="md">
+      {/* Simulation controls are debug UI, not scene content (ADR 0001). */}
+      <Group justify="center" gap="sm" mt="md" data-physics-ignore>
         <Switch
           data-testid="sandbox-play-pause"
           onLabel={<IconPlayerPlay size={14} />}

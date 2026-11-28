@@ -1,3 +1,4 @@
+import { sceneElements } from '../../lib/debugUi'
 export type PhysicsType = 'cloth' | 'rigid-dynamic' | 'rigid-static'
 
 export type PhysicsAttrs = {
@@ -30,7 +31,8 @@ export class PhysicsRegistry {
   private listeners = new Set<(e: RegistryEvent) => void>()
 
   discover(root: Document | HTMLElement = document) {
-    const nodes = Array.from((root as Document).querySelectorAll?.('*') ?? []) as HTMLElement[]
+    // Debug UI never becomes a body (docs/adr/0001-debug-ui-is-outside-the-simulation.md).
+    const nodes = sceneElements(root, '*')
     for (const el of nodes) {
       const desc = this.describe(el)
       if (!desc) continue
