@@ -173,6 +173,7 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [x] Redesign CR1 (drape over a narrow box) and CR2 (ball actually hits the cloth) with matching acceptance specs.
 - [x] Default app gravity to 9.81 m/s².
 - [ ] Run the Playwright sandbox e2e after the CR1 assertion change (not run locally: Playwright browsers are not installed).
+- [x] Always start in real time; a pause from an earlier visit is no longer restored from `localStorage`.
 - [ ] Refresh the sandbox sleep-circle overlay as scenario cloth moves (it stays at the spawn position).
 - [ ] Trace the stray yellow vertical overlay line near the right edge of every route.
 - [ ] Re-sync `package-lock.json` with `package.json` (Mantine 7 vs 8) so `npm ci` works again.

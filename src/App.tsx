@@ -642,7 +642,8 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
     return fromLS || !!isTest
   })
   const [wireframe, setWireframe] = useState(() => lsGetBoolean('wireframe', false))
-  const [realTime, setRealTime] = useState(() => lsGetBoolean('realTime', true))
+  // Pausing is a per-visit debug state: restoring it on load would make the page look broken.
+  const [realTime, setRealTime] = useState(true)
   const [gravity, setGravity] = useState(() => lsGetNumber('gravity', 9.81))
   const [impulseMultiplier, setImpulseMultiplier] = useState(() => lsGetNumber('impulseMultiplier', 1))
   const [tessellationSegments, setTessellationSegments] = useState(() => lsGetNumber('tessellationSegments', 24))
@@ -1078,7 +1079,6 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
   // Persist settings to localStorage when they change
   useEffect(() => {
     lsSetBoolean('wireframe', wireframe)
-    lsSetBoolean('realTime', realTime)
     lsSetNumber('gravity', gravity)
     lsSetNumber('impulseMultiplier', impulseMultiplier)
     lsSetNumber('tessellationSegments', tessellationSegments)

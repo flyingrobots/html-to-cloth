@@ -90,6 +90,33 @@ describe('Debug UI → EngineActions integration (App)', () => {
     expect(runner.setRealTime).toHaveBeenCalled()
   })
 
+  it('starts in real time even when an earlier visit left the simulation paused', async () => {
+    // The jsdom environment here has no localStorage, so supply one holding the saved pause.
+    const saved = new Map([['cloth.debug.realTime', '0']])
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => saved.get(key) ?? null,
+        setItem: (key: string, value: string) => void saved.set(key, value),
+        removeItem: (key: string) => void saved.delete(key),
+      },
+    })
+    try {
+      render(<App />)
+      openDebugPalette()
+
+      const realTimeLabel = await screen.findByText('Real-Time')
+      const row = realTimeLabel.closest('div')?.parentElement as HTMLElement
+      expect(within(row).getByRole('switch')).toBeChecked()
+      expect(runner.setRealTime).not.toHaveBeenCalledWith(false)
+    } finally {
+      // Restore by hand: vi.unstubAllGlobals() would also drop the stubs from the shared setup.
+      if (original) Object.defineProperty(window, 'localStorage', original)
+      else Reflect.deleteProperty(window, 'localStorage')
+    }
+  })
+
   it('updates camera target zoom via EngineActions when Camera Zoom changes and inspector reads snapshot', async () => {
     render(<App />)
     openDebugPalette()
