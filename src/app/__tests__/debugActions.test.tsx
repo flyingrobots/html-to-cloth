@@ -30,7 +30,9 @@ const simulation = {
 
 vi.mock('../../lib/clothSceneController', () => {
   const setPinMode = vi.fn()
+  const constructed: unknown[] = []
   class MockClothSceneController {
+    constructor(options?: unknown) { constructed.push(options) }
     async init() {}
     dispose() {}
     // Legacy callbacks still present in App for non-engine actions
@@ -52,10 +54,11 @@ vi.mock('../../lib/clothSceneController', () => {
     getSimulationSystem() { return simulation as any }
     getOverlayState() { return { visible: false } as any }
   }
-  return { ClothSceneController: MockClothSceneController, __mocks: { setPinMode } }
+  return { ClothSceneController: MockClothSceneController, __mocks: { setPinMode, constructed } }
 })
 
 import App from '../../App'
+import { appSceneBoundary } from '../sceneBoundary'
 // Access controller mocks exposed by the module factory
 import { __mocks as controllerMocks } from '../../lib/clothSceneController'
 
@@ -74,6 +77,13 @@ function openDebugPalette() {
 }
 
 describe('Debug UI → EngineActions integration (App)', () => {
+  it('hands the application scene boundary to the controller', () => {
+    render(<App />)
+
+    const options = (controllerMocks as any).constructed.at(-1) as { sceneBoundary?: unknown }
+    expect(options?.sceneBoundary).toBe(appSceneBoundary)
+  })
+
   it('toggles real-time via EngineActions (SimulationRunner.setRealTime)', async () => {
     render(<App />)
     openDebugPalette()

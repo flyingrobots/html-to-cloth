@@ -14,7 +14,7 @@ import { BusMetricsOverlaySystem } from '../engine/events/BusMetricsOverlaySyste
 import { WakeMarkerSystem } from '../engine/events/WakeMarkerSystem'
 import { EventIds } from '../engine/events/ids'
 import { CANONICAL_HEIGHT_METERS, viewOffsetMeters } from './units'
-import { isDebugUi, sceneElements } from './debugUi'
+import { createSceneBoundary, type SceneBoundary } from './sceneBoundary'
 import { ElementPool } from './elementPool'
 import { EngineWorld } from '../engine/world'
 import { SimulationSystem } from '../engine/systems/simulationSystem'
@@ -427,6 +427,11 @@ export type ClothSceneControllerOptions = {
   engine?: EngineWorld
   fixedDelta?: number
   maxSubSteps?: number
+  /**
+   * Which parts of the page are not scene content. Defaults to elements carrying the
+   * `data-physics-ignore` marker; an application adds its own rules (see `createSceneBoundary`).
+   */
+  sceneBoundary?: SceneBoundary
 }
 
 /**
@@ -461,6 +466,7 @@ export class ClothSceneController {
   private wireframeOverlaySystem: WireframeOverlaySystem | null = null
   private physicsSystem: PhysicsSystem | null = null
   private registry: PhysicsRegistry | null = null
+  private readonly sceneBoundary: SceneBoundary
   // Event bus and overlay adapter
   private eventBusSystem: import('../engine/events/EventBusSystem').EventBusSystem | null = null
   private eventOverlayAdapter: import('../engine/events/EventOverlayAdapter').EventOverlayAdapter | null = null
@@ -535,7 +541,8 @@ export class ClothSceneController {
         maxSubSteps: options.maxSubSteps ?? this.debug.substeps,
       })
 
-    this.registry = new PhysicsRegistry()
+    this.sceneBoundary = options.sceneBoundary ?? createSceneBoundary()
+    this.registry = new PhysicsRegistry({ boundary: this.sceneBoundary })
   }
 
   /**
@@ -560,7 +567,7 @@ export class ClothSceneController {
     // as rigid-static. This allows simple sandbox scenes (e.g. a text area
     // acting as a floor) to participate in cloth/rigid collisions without
     // additional wiring.
-    const staticElements = sceneElements(document, '.rigid-static')
+    const staticElements = this.sceneBoundary.elements(document, '.rigid-static')
     for (const el of staticElements) {
       this.collisionSystem.addStaticBody(el)
     }
@@ -574,7 +581,7 @@ export class ClothSceneController {
     requestAnimationFrame(refreshAndRender)
     setTimeout(refreshAndRender, 200)
 
-    const clothElements = sceneElements(document, '.cloth-enabled')
+    const clothElements = this.sceneBoundary.elements(document, '.cloth-enabled')
 
     if (clothElements.length > 0) {
       await this.prepareElements(clothElements)
@@ -1202,8 +1209,8 @@ export class ClothSceneController {
 
   private handlePointerMove(event: PointerEvent) {
     if (!this.domToWebGL) return
-    // Debug UI is not part of the scene (ADR 0001): over it, nothing is woken, pushed or picked.
-    if (isDebugUi(event.target)) {
+    // Outside the scene boundary (ADR 0001) nothing is woken, pushed or picked.
+    if (this.sceneBoundary.isOutside(event.target)) {
       // As far as the scene is concerned the pointer has left it.
       this.resetPointer()
       return
@@ -1244,7 +1251,7 @@ export class ClothSceneController {
   }
 
   private handlePointerUp(event: PointerEvent) {
-    if (!this.domToWebGL || isDebugUi(event.target)) {
+    if (!this.domToWebGL || this.sceneBoundary.isOutside(event.target)) {
       this.resetPointer()
       return
     }
@@ -1288,7 +1295,7 @@ export class ClothSceneController {
     const viewport = this.domToWebGL.getViewportPixels()
     this.collisionSystem.clear()
     this.collisionSystem.setViewportDimensions(viewport.width, viewport.height)
-    const staticElements = sceneElements(document, '.rigid-static')
+    const staticElements = this.sceneBoundary.elements(document, '.rigid-static')
     for (const el of staticElements) {
       this.collisionSystem.addStaticBody(el)
     }

@@ -1,4 +1,4 @@
-import { sceneElements } from '../../lib/debugUi'
+import { createSceneBoundary, type SceneBoundary } from '../../lib/sceneBoundary'
 export type PhysicsType = 'cloth' | 'rigid-dynamic' | 'rigid-static'
 
 export type PhysicsAttrs = {
@@ -29,10 +29,15 @@ export type RegistryEvent =
 export class PhysicsRegistry {
   private map = new Map<HTMLElement, PhysicsDescriptor>()
   private listeners = new Set<(e: RegistryEvent) => void>()
+  private readonly boundary: SceneBoundary
+
+  constructor(options: { boundary?: SceneBoundary } = {}) {
+    this.boundary = options.boundary ?? createSceneBoundary()
+  }
 
   discover(root: Document | HTMLElement = document) {
-    // Debug UI never becomes a body (docs/adr/0001-debug-ui-is-outside-the-simulation.md).
-    const nodes = sceneElements(root, '*')
+    // Elements outside the scene boundary never become bodies (ADR 0001).
+    const nodes = this.boundary.elements(root, '*')
     for (const el of nodes) {
       const desc = this.describe(el)
       if (!desc) continue

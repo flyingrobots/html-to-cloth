@@ -200,7 +200,8 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [x] Confirmed on a trackpad (by the user, 2026-11-28) that the drawing stays on its elements during the overscroll bounce.
 - [x] Events panel float mode: drag the header to move, drag the corner grip to resize, and keep the list inside the panel's background.
 - [x] Ignore the pointer while it is over debug UI (`data-physics-ignore` or a Mantine portal), so panels never push, wake or pick scene bodies.
-- [x] Record the rule as ADR 0001 and enforce it from one predicate (`src/lib/debugUi.ts`) for pointer input and for body discovery (controller scans and `PhysicsRegistry.discover`); mark the sandbox toolbar as debug UI.
+- [x] Record the rule as ADR 0001 and enforce it through an injected scene boundary (`src/lib/sceneBoundary.ts`) for pointer input and for body discovery (controller scans and `PhysicsRegistry.discover`); mark the sandbox toolbar as debug UI.
+- [x] Keep the physics library free of UI-library knowledge: the Mantine portal rule lives in `src/app/sceneBoundary.ts`, and `physicsLayering.test.ts` guards the layering.
 - [ ] Update `qa/sandbox-scenes.e2e.spec.ts` for the new scenes and run it (Playwright browsers are not installed locally).
 - [ ] Rotate rigid bodies on contact (they stay axis-aligned; angular velocity is unused).
 

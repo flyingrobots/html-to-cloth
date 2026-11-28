@@ -30,6 +30,7 @@ import { PRESETS, getPreset } from "./app/presets"
 import { Notifications, notifications } from '@mantine/notifications'
 import { EventsPanel } from './app/EventsPanel'
 import { loadSandboxScene, type SandboxSceneId } from './app/sandboxScenes'
+import { appSceneBoundary } from './app/sceneBoundary'
 import { scenarioPresets as scenarioDefaults, type ScenarioPreset } from './engine/scenarios/physicsScenarios'
 
 // Use Mantine's native Kbd component (no inline styles)
@@ -832,7 +833,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
       }
     }
 
-    const controller = new ClothSceneController()
+    const controller = new ClothSceneController({ sceneBoundary: appSceneBoundary })
     controllerRef.current = controller
     controller.init().then(() => {
       try {

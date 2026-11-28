@@ -236,6 +236,7 @@ vi.mock('../clothPhysics', () => {
 })
 
 import { ClothSceneController } from '../clothSceneController'
+import { createSceneBoundary } from '../sceneBoundary'
 
 const getSimulationRunner = () => {
   const instance = simulationRunnerMocks.instances.at(-1)
@@ -597,11 +598,12 @@ describe('ClothSceneController DOM integration', () => {
   })
 
   it('ignores the pointer while it is over debug UI, so panels never push or wake the simulation', async () => {
-    const webgl = new ClothSceneController()
+    // The application tells the controller what else is outside the scene (here, a portal).
+    const webgl = new ClothSceneController({ sceneBoundary: createSceneBoundary({ ignore: ['[data-portal]'] }) })
     await webgl.init()
     const pointer = (webgl as any).pointer as { active: boolean; needsImpulse: boolean }
     const simulation = getSimulationSystem()
-    // Two kinds of debug UI: an element marked by hand, and anything Mantine renders in a portal.
+    // Two kinds of debug UI: an element carrying the marker, and one the application named.
     const panel = document.createElement('div')
     panel.setAttribute('data-physics-ignore', '')
     const portal = document.createElement('div')
