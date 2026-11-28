@@ -37,6 +37,8 @@ export class PhysicsSystem implements EngineSystem {
 
   addRigidBody(b: RigidBody) { this.rigid.addBody(b) }
   removeRigidBody(id: number) { this.rigid.removeBody(id) }
+  /** Removes every rigid body. */
+  clearRigidBodies() { this.rigid.clearBodies() }
 
   configureCcd(opts: { speedThreshold?: number; epsilon?: number; enabled?: boolean }) {
     if (typeof (this.rigid as any).configureCcd === 'function') {

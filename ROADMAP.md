@@ -191,6 +191,9 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [x] Rebuild C1 (billowed sheet settles and sleeps) and C2 (sheet sleeps, wakes on pointer or a gust every 1.5 s) as hanging cloth.
 - [x] Draw scenario cloth as a solid shaded sheet; drop per-scene camera zoom so world outlines stay on their DOM elements.
 - [x] Replace the loose "limited jitter" scenario specs with ones that pin resting positions.
+- [x] Wake resting bodies when a static box moves or disappears, or a body is removed (a page scroll lifted the text area into a sleeping box).
+- [x] Clear every rigid body, including hand-dropped boxes, when a scene is selected.
+- [x] Refresh collision boxes before the overlay on scroll, so outlines follow their elements.
 - [ ] Update `qa/sandbox-scenes.e2e.spec.ts` for the new scenes and run it (Playwright browsers are not installed locally).
 - [ ] Rotate rigid bodies on contact (they stay axis-aligned; angular velocity is unused).
 

@@ -174,4 +174,23 @@ describe('Sandbox scene loader', () => {
     expect(statics).toHaveLength(1)
     expect(physics.debugGetRigidBodies().map((b) => b.id)).toEqual([201])
   })
+
+  it('clears boxes dropped by hand when a scene is selected, so scenes start from an empty world', () => {
+    const { controller, physics } = makeRigidController()
+    // A "Drop Box" body: added straight to the physics system, unknown to the scene loader.
+    physics.addRigidBody({
+      id: 9001,
+      center: { x: 0, y: 0.4 },
+      half: { x: 0.1, y: 0.1 },
+      angle: 0,
+      velocity: { x: 0, y: 0 },
+      mass: 1,
+      restitution: 0.2,
+      friction: 0.6,
+    })
+
+    loadSandboxScene('rigid-drop-onto-static', { controller, actions: null })
+
+    expect(physics.debugGetRigidBodies().map((b) => b.id)).toEqual([201])
+  })
 })

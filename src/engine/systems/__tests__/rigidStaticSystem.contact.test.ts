@@ -145,4 +145,49 @@ describe('RigidStaticSystem contact', () => {
     expect(body.center.y).toBe(0.5)
     expect(body.center.x).toBeCloseTo(0.5, 6)
   })
+
+  it('a sleeping box follows its floor when the floor moves up under it', () => {
+    const floor: AABB = { min: { x: -1, y: -0.1 }, max: { x: 1, y: 0 } }
+    const system = makeSystem([floor])
+    const body = box(1, 0, 0.3)
+    system.addBody(body)
+    runAndMeasureJitter(system, body, 3)
+    expect(body.center.y).toBeCloseTo(0.1, 3)
+
+    // The page scrolls: a DOM-backed floor rises by 3 cm into the resting box.
+    floor.min.y += 0.03
+    floor.max.y += 0.03
+    runAndMeasureJitter(system, body, 2)
+
+    // Oracle: the box sits on the new floor top (0.03) plus its half height (0.1).
+    expect(body.center.y).toBeCloseTo(0.13, 3)
+  })
+
+  it('a sleeping box falls when the floor under it is removed', () => {
+    const statics: AABB[] = [{ min: { x: -1, y: -0.1 }, max: { x: 1, y: 0 } }]
+    const system = makeSystem(statics)
+    const body = box(1, 0, 0.3)
+    system.addBody(body)
+    runAndMeasureJitter(system, body, 3)
+
+    statics.length = 0
+    for (let i = 0; i < 60; i++) system.fixedUpdate(DT)
+
+    expect(body.center.y).toBeLessThan(-0.5)
+  })
+
+  it('a sleeping box falls when the box it rests on is removed', () => {
+    const system = makeSystem([FLOOR])
+    const bottom = box(1, 0, 0.1)
+    const top = box(2, 0, 0.3)
+    system.addBody(bottom)
+    system.addBody(top)
+    runAndMeasureJitter(system, top, 3)
+    expect(top.center.y).toBeCloseTo(0.3, 2)
+
+    system.removeBody(1)
+    runAndMeasureJitter(system, top, 3)
+
+    expect(top.center.y).toBeCloseTo(0.1, 3)
+  })
 })

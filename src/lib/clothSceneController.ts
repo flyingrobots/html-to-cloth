@@ -474,8 +474,9 @@ export class ClothSceneController {
   private elementIds = new Map<HTMLElement, string>()
   private onResize = () => this.handleResize()
   private onScroll = () => {
-    this.syncStaticMeshes()
+    // Refresh the collision boxes first: syncStaticMeshes copies them into the debug overlay.
     this.collisionSystem.refresh()
+    this.syncStaticMeshes()
   }
   private pointer: PointerState = {
     position: new THREE.Vector2(),

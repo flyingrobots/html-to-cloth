@@ -115,13 +115,10 @@ function resetActiveScene(deps: SandboxSceneDeps) {
   }
   const sim = deps.controller?.getSimulationSystem?.()
   sim?.clear?.()
-  if (activeRigidIds.length > 0) {
-    const physics = deps.controller?.getPhysicsSystem?.()
-    if (physics && typeof physics.removeRigidBody === 'function') {
-      for (const id of activeRigidIds) physics.removeRigidBody(id)
-    }
-    activeRigidIds = []
-  }
+  // Every scene starts from an empty world: this also removes boxes dropped by hand, which would
+  // otherwise pile up across scenes and spawn inside one another.
+  deps.controller?.getPhysicsSystem?.()?.clearRigidBodies?.()
+  activeRigidIds = []
   deps.controller?.clearSandboxObjects?.()
   // Reset overlays to avoid stale gizmos between scenes.
   const overlay = deps.controller?.getOverlayState?.()

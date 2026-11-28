@@ -48,6 +48,8 @@ export class RigidStaticSystem implements EngineSystem {
   private readonly sleepVelocityThresholdSq: number
   private readonly sleepFramesThreshold: number
   private readonly sleepState = new WeakMap<RigidBody, { framesBelow: number; sleeping: boolean }>()
+  /** Static box coordinates seen on the previous step, flattened. */
+  private lastStatics: number[] = []
   private ccdEnabled = false
   private ccdSpeedThreshold = Infinity
   private ccdEpsilon = 1e-4
@@ -74,7 +76,44 @@ export class RigidStaticSystem implements EngineSystem {
   addBody(b: RigidBody) { this.bodies.push(b) }
   removeBody(id: number) {
     const i = this.bodies.findIndex((b) => b.id === id)
-    if (i !== -1) this.bodies.splice(i, 1)
+    if (i === -1) return
+    this.bodies.splice(i, 1)
+    // Something may have been resting on it.
+    this.wakeAll()
+  }
+
+  /** Removes every body (a scene change starts from an empty world). */
+  clearBodies() {
+    this.bodies.length = 0
+  }
+
+  /**
+   * A sleeping body is skipped by integration and contact, so it cannot notice that what it rests
+   * on moved or vanished. Wake everything whenever the static boxes differ from the last step
+   * (a DOM-backed box moves when the page scrolls or resizes; scene boxes come and go).
+   */
+  private wakeIfStaticsChanged(aabbs: AABB[]) {
+    const previous = this.lastStatics
+    let changed = previous.length !== aabbs.length * 4
+    for (let i = 0; i < aabbs.length && !changed; i++) {
+      const box = aabbs[i]
+      changed =
+        previous[i * 4] !== box.min.x ||
+        previous[i * 4 + 1] !== box.min.y ||
+        previous[i * 4 + 2] !== box.max.x ||
+        previous[i * 4 + 3] !== box.max.y
+    }
+    if (!changed) return
+    this.lastStatics = aabbs.flatMap((box) => [box.min.x, box.min.y, box.max.x, box.max.y])
+    this.wakeAll()
+  }
+
+  private wakeAll() {
+    for (const body of this.bodies) {
+      if (!this.isSleeping(body)) continue
+      this.markAwake(body)
+      publishWake(this.bus, 'fixedEnd', { entityId: body.id >>> 0 })
+    }
   }
 
   getBodyCenter(id: number) {
@@ -111,6 +150,7 @@ export class RigidStaticSystem implements EngineSystem {
 
   fixedUpdate(dt: number) {
     const aabbs = this.getAabbs()
+    this.wakeIfStaticsChanged(aabbs)
     const ccdObstacles: CcdObstacle[] = []
     if (this.ccdEnabled) {
       for (const box of aabbs) {
