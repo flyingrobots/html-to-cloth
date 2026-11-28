@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { ClothPhysics } from '../lib/clothPhysics'
-import { createClothScenario } from '../engine/scenarios/physicsScenarios'
+import { CR1_BOX, createClothScenario } from '../engine/scenarios/physicsScenarios'
 import type { SimBody, SimSleepConfig, SimWarmStartConfig } from '../lib/simWorld'
 
 export type SandboxSceneId =
@@ -221,8 +221,8 @@ export function loadSandboxScene(id: SandboxSceneId, deps: SandboxSceneDeps) {
       })
       ;(cloth.mesh.material as THREE.MeshBasicMaterial).wireframe = true
 
-      const floorHalf = { x: 0.7, y: 0.1 }
-      const floorCenter = { x: 0, y: 0 }
+      const floorHalf = CR1_BOX.half
+      const floorCenter = CR1_BOX.center
 
       const sim = deps.controller?.getSimulationSystem?.()
       const overlay = deps.controller?.getOverlayState?.()

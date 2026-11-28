@@ -11,7 +11,8 @@ A portfolio playground that hides a WebGL cloth simulation beneath an accessible
 | UI / DOM | captures elements, handles pointer input, debug UI | `src/lib/clothSceneController.ts` + React components (Mantine) |
 | Render | applies camera snapshot to DOMToWebGL and renders each frame | `src/engine/render/worldRendererSystem.ts`, `src/lib/domToWebGL.ts` |
 | Camera | spring camera with read-only snapshots | `src/engine/camera/CameraSystem.ts`, `src/engine/camera/CameraSpring.ts` |
-| Simulation | cloth physics, collision clamps, sleep/wake, scheduler | `src/lib/clothPhysics.ts`, `src/lib/simWorld.ts`, `src/lib/collisionSystem.ts` |
+| Simulation | 3D cloth physics (bend, shear, air drag, wind), obstacle collisions, sleep/wake, scheduler | `src/lib/clothPhysics.ts`, `src/lib/simWorld.ts`, `src/lib/collisionSystem.ts` |
+| Fold shading | per-vertex light and shadow from surface normals | `src/lib/clothShading.ts` |
 | Engine | fixed-step loop & system ordering | `src/engine/simulationRunner.ts`, `src/engine/world.ts` |
 | Entity | lightweight ECS tracking cloth body adapters | `src/engine/entity/` |
 

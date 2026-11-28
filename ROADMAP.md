@@ -157,6 +157,27 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
   - [x] Overlays/events show the expected shape of activity (e.g., collisions, wakes).
   - [x] Playwright harness route (`/playwright-tests/:id`) provides UI-free stability for scene assertions.
 
+### N2.4 Fabric Realism (cloth behaves and looks like cloth)
+
+- [x] Let cloth move out of its plane: depth turbulence, pokes, and pointer impulses with lift.
+- [x] Add bend resistance, shear compliance, air drag and wind to `ClothPhysics` (all opt-in via `ClothOptions`).
+- [x] Add a page "back plane" so DOM cloth cannot pass behind the page.
+- [x] Shade folds from surface normals (`clothShading.ts`) so they read under the unlit orthographic camera.
+- [x] Fix `pinTopEdge` / `pinBottomEdge` pinning the opposite rows.
+- [x] Give the free particle the full correction against a pinned neighbour.
+- [x] Make damping independent of the substep count.
+- [x] Treat static DOM bodies as obstacles in world space instead of clamping cloth inside them in model space.
+- [x] Detect cloth stillness across whole steps so cloth resting on an obstacle can sleep.
+- [x] Peel choreography for DOM cloth: dent at the click, release to one top corner, then drop.
+- [x] Cap pointer shoves so a fast swipe ruffles the cloth instead of flinging it.
+- [x] Redesign CR1 (drape over a narrow box) and CR2 (ball actually hits the cloth) with matching acceptance specs.
+- [x] Default app gravity to 9.81 m/s².
+- [ ] Run the Playwright sandbox e2e after the CR1 assertion change (not run locally: Playwright browsers are not installed).
+- [ ] Refresh the sandbox sleep-circle overlay as scenario cloth moves (it stays at the spawn position).
+- [ ] Trace the stray yellow vertical overlay line near the right edge of every route.
+- [ ] Re-sync `package-lock.json` with `package.json` (Mantine 7 vs 8) so `npm ci` works again.
+- [ ] Optional: cloth self-collision, so piled fabric keeps some thickness.
+
 ---
 
 ## Milestone N3 – Tooling & Observability Upgrades
@@ -259,6 +280,7 @@ This section is an at-a-glance summary of where the project stands and what is h
 
 - Cloth Demo:
   - DOM → WebGL capture via `DOMToWebGL`, with cloth overlays driven by Verlet-based `ClothPhysics`.
+  - Cloth is a 3D sheet with bend resistance, shear compliance, air drag and wind; folds are shaded from normals.
   - Pointer-based “gusts”, sleep/wake, offscreen recycling.
   - DOM integration tests and unit tests for cloth stability, pins, AABB constraints, sleep.
 - Engine & Event Bus:
@@ -288,6 +310,7 @@ This section is an at-a-glance summary of where the project stands and what is h
 
 ### Recent Additions
 
+- Fabric realism pass (N2.4): cloth now folds, billows, drapes and is shaded; DOM elements peel from one corner; CR1/CR2 sandbox scenes show real draping and impact.
 - Promoted CCD policy into `PhysicsSystem`, wiring `advanceWithCCD` sweeps ahead of SAT and enabling PhysicsSystem-level thin-wall + policy specs.
 - Added CCD response spec for heavy bodies and corrected impulse math so inward velocity is cancelled even when mass > 1.
 - Introduced `ROADMAP.md` as the single source of truth for all tasks and milestones.
@@ -374,3 +397,5 @@ This section records changes made to `ROADMAP.md` itself. New entries should be 
   - Wired Sandbox Tests menu directly to DSL scene ids (CR1/CR2/thin-wall CCD) with scene teardown/registration and passing smoke e2e; added stable sandbox debug helper for automated scene loading.
 - **2025-11-24**
   - Added per-scene sandbox presets for camera zoom and overlay toggles (CR1/CR2 and rigid scenes) and expanded sandbox scene e2e to assert overlays/camera behaviour.
+- **2026-11-28**
+  - Added N2.4 Fabric Realism with completed solver, shading, collision and scenario tasks, plus open follow-ups (e2e run, overlay staleness, lockfile sync, self-collision).

@@ -206,7 +206,8 @@ test.describe('Sandbox scene selection smoke (harness)', () => {
       const snap = sim?.getSnapshot?.()
       const simBodies = snap?.bodies ?? []
       const hasAabb = (overlay?.aabbs ?? []).length > 0
-      const bodiesOk = simBodies.every((b: any) => (b.center?.y ?? 0) - (b.radius ?? 0) >= -0.12)
+      // The cloth drapes over the box (centre y = 0, half-height 0.1); its centre never sinks below the box.
+      const bodiesOk = simBodies.every((b: any) => (b.center?.y ?? -1) >= -0.1)
       return { hasAabb, simCount: simBodies.length, bodiesOk }
     })
     expect(cr1State.simCount).toBeGreaterThan(0)

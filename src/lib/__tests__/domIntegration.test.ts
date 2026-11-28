@@ -206,6 +206,9 @@ vi.mock('../clothPhysics', () => {
     public pinCorners = vi.fn()
     public addTurbulence = vi.fn()
     public releaseAllPins = vi.fn()
+    public releasePinsExcept = vi.fn()
+    public getTopCornerIndices = vi.fn(() => [0, 1])
+    public poke = vi.fn()
     public update = vi.fn()
     public applyPointForce = vi.fn()
     public applyImpulse = vi.fn((point: THREE.Vector2, force: THREE.Vector2, radius: number) =>
@@ -442,8 +445,33 @@ describe('ClothSceneController DOM integration', () => {
     const [, force, radius] = cloth.applyImpulse.mock.calls[0]
     // Default radius scaled to base/12 to keep impulses sane across sizes
     expect(radius).toBeCloseTo(0.08333333333333333)
-    expect(force.x).toBeCloseTo(initialVelocity.x)
-    expect(force.y).toBeCloseTo(initialVelocity.y)
+    // A swipe this fast (0.22 m in one event) is capped at a 0.003 m shove along the same direction.
+    expect(force.length()).toBeCloseTo(0.003, 5)
+    expect(force.x / force.y).toBeCloseTo(initialVelocity.x / initialVelocity.y)
+
+    webgl.dispose()
+  })
+
+  it('passes a gentle pointer move through to the cloth unchanged', async () => {
+    const webgl = new ClothSceneController()
+    await webgl.init()
+
+    const simulation = getSimulationSystem()
+    const button = document.getElementById('cta') as HTMLElement
+    button.dispatchEvent(new MouseEvent('click'))
+    const adapter = simulation.addBody.mock.calls[0][0]
+    const cloth = clothMocks.instances[0]
+    const pointer = (webgl as any).pointer as any
+
+    pointer.position.set(0.002, 0.001)
+    pointer.velocity.set(0.002, 0.001)
+    pointer.needsImpulse = true
+    cloth.applyImpulse.mockReset()
+    adapter.update(0.016)
+
+    const [, force] = cloth.applyImpulse.mock.calls[0]
+    expect(force.x).toBeCloseTo(0.002, 5)
+    expect(force.y).toBeCloseTo(0.001, 5)
 
     webgl.dispose()
   })
@@ -474,8 +502,9 @@ describe('ClothSceneController DOM integration', () => {
 
     const [, force, radius] = cloth.applyImpulse.mock.calls[0]
     expect(radius).toBeCloseTo(0.9)
-    expect(force.x).toBeCloseTo(datasetVelocity.x * 1.5)
-    expect(force.y).toBeCloseTo(datasetVelocity.y * 1.5)
+    // The 0.003 m shove cap applies first; the element's strength of 1.5 then scales it.
+    expect(force.length()).toBeCloseTo(0.003 * 1.5, 5)
+    expect(force.x / force.y).toBeCloseTo(datasetVelocity.x / datasetVelocity.y)
 
     webgl.dispose()
   })

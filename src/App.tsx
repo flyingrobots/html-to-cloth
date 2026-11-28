@@ -643,7 +643,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
   })
   const [wireframe, setWireframe] = useState(() => lsGetBoolean('wireframe', false))
   const [realTime, setRealTime] = useState(() => lsGetBoolean('realTime', true))
-  const [gravity, setGravity] = useState(() => lsGetNumber('gravity', 2))
+  const [gravity, setGravity] = useState(() => lsGetNumber('gravity', 9.81))
   const [impulseMultiplier, setImpulseMultiplier] = useState(() => lsGetNumber('impulseMultiplier', 1))
   const [tessellationSegments, setTessellationSegments] = useState(() => lsGetNumber('tessellationSegments', 24))
   const [constraintIterations, setConstraintIterations] = useState(() => lsGetNumber('constraintIterations', 6))

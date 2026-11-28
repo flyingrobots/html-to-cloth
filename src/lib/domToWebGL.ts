@@ -141,7 +141,12 @@ export class DOMToWebGL {
     const rect = element.getBoundingClientRect()
     const widthMeters = toCanonicalWidthMeters(rect.width, this.viewportWidth)
     const heightMeters = toCanonicalHeightMeters(rect.height, this.viewportHeight)
-    const geometry = new THREE.PlaneGeometry(widthMeters, heightMeters, segments, segments)
+    // `segments` counts cells along the long side; the short side gets proportionally fewer so
+    // cells stay roughly square and the cloth folds equally well in both directions.
+    const aspect = widthMeters > 0 && heightMeters > 0 ? widthMeters / heightMeters : 1
+    const widthSegments = aspect >= 1 ? segments : Math.max(2, Math.round(segments * aspect))
+    const heightSegments = aspect >= 1 ? Math.max(2, Math.round(segments / aspect)) : segments
+    const geometry = new THREE.PlaneGeometry(widthMeters, heightMeters, widthSegments, heightSegments)
 
     const material = new THREE.MeshBasicMaterial({
       map: texture,

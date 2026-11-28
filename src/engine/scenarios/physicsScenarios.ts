@@ -73,6 +73,37 @@ export type RigidScenarioResult =
 
 // ---- Cloth scenarios ----
 
+/**
+ * Woven-fabric feel for the cloth↔rigid scenes: easy to shear and fold, slowed by still air.
+ * Without it the sheet stays rigid in its own plane and stands on the floor like a card.
+ */
+const SCENARIO_FABRIC = {
+  shearStiffness: 0.08,
+  bendStiffness: 0.04,
+  drag: 2,
+} as const
+
+/** Deterministic uniform generator so scenario runs are reproducible. */
+function seededRandom(seed: number) {
+  let state = seed >>> 0
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 4294967296
+  }
+}
+
+/**
+ * CR1 obstacle: a box narrower than the cloth, so the middle of the sheet lands on it while both
+ * sides slide past and hang. World units are metres.
+ */
+export const CR1_BOX = {
+  center: { x: 0, y: 0 },
+  half: { x: 0.22, y: 0.1 },
+} as const
+
+/** Depth of the initial wrinkle that lets a flat sheet buckle out of its plane. */
+const SCENARIO_WRINKLE_DEPTH = 0.01
+
 export function createClothScenario(
   id: ClothScenarioId,
   ctx: ClothScenarioContext,
@@ -106,56 +137,44 @@ export function createClothScenario(
     }
 
     case 'cloth-cr1-over-box': {
-      const geom = new ctx.three.PlaneGeometry(1, 1, 6, 6)
+      const geom = new ctx.three.PlaneGeometry(1, 1, 12, 12)
       geom.scale(0.8, 0.8, 1)
       geom.translate(0, 0.95, 0)
       const mat = new ctx.three.MeshBasicMaterial()
       const mesh = new ctx.three.Mesh(geom, mat)
-      const cloth = new ClothPhysics(mesh)
+      // Limp enough that the parts overhanging the box fold down its sides.
+      const cloth = new ClothPhysics(mesh, { ...SCENARIO_FABRIC, bendStiffness: 0.005, random: seededRandom(1) })
+      cloth.addTurbulence(0, SCENARIO_WRINKLE_DEPTH)
       cloth.wake?.()
       cloth.setGravity(new ctx.three.Vector3(0, -7.0, 0))
       cloth.setConstraintIterations(8)
-      cloth.setSleepThresholds(0.0045, 240)
+      cloth.setSleepThresholds(0.0005, 120)
       cloth.setSubsteps(2)
-      cloth.setParticleRadius(0.024)
+      cloth.setParticleRadius(0.02)
       cloth.setDamping(0.985)
 
-      const floorHalf = { x: 0.7, y: 0.1 }
-      const floorCenter = { x: 0, y: 0 }
+      const box = CR1_BOX
+      const obstacle = {
+        kind: 'aabb' as const,
+        min: { x: box.center.x - box.half.x, y: box.center.y - box.half.y },
+        max: { x: box.center.x + box.half.x, y: box.center.y + box.half.y },
+      }
 
       const step = (dt: number) => {
         cloth.update(dt)
-        cloth.collideWithObstacles([
-          {
-            kind: 'aabb',
-            min: { x: floorCenter.x - floorHalf.x, y: floorCenter.y - floorHalf.y },
-            max: { x: floorCenter.x + floorHalf.x, y: floorCenter.y + floorHalf.y },
-          },
-        ], 0.35)
-        cloth.clampToFloor(-0.095)
-        const sphere = cloth.getBoundingSphere()
-        const bottom = sphere.center.y - sphere.radius
-        if (bottom < -0.101) {
-          cloth.translateY((-0.101 - bottom) + 0.002)
-        }
-      }
-
-      // Pre-lift if geometry starts intersecting floor.
-      const initialSphere = cloth.getBoundingSphere()
-      const initialBottom = initialSphere.center.y - initialSphere.radius
-      if (initialBottom < -0.101) {
-        cloth.translateY((-0.101 - initialBottom) + 0.002)
+        cloth.collideWithObstacles([obstacle], 0.35)
       }
 
       return { cloth, step }
     }
 
     case 'cloth-cr2-rigid-hit': {
-      const geom = new ctx.three.PlaneGeometry(1, 1, 6, 6)
+      const geom = new ctx.three.PlaneGeometry(1, 1, 12, 12)
       geom.translate(0, 0.6, 0)
       const mat = new ctx.three.MeshBasicMaterial()
       const mesh = new ctx.three.Mesh(geom, mat)
-      const cloth = new ClothPhysics(mesh)
+      const cloth = new ClothPhysics(mesh, { ...SCENARIO_FABRIC, random: seededRandom(2) })
+      cloth.addTurbulence(0, SCENARIO_WRINKLE_DEPTH)
       cloth.pinTopEdge()
       cloth.wake?.()
       cloth.setGravity(new ctx.three.Vector3(0, -9.81, 0))
@@ -165,13 +184,15 @@ export function createClothScenario(
       cloth.setParticleRadius(0.018)
       cloth.setDamping(0.985)
 
+      // Aimed at the lower half of the sheet (which spans x ±0.5, y 0.1…1.1).
       const projectile = {
-        center: new ctx.three.Vector2(-0.6, 0),
-        velocity: new ctx.three.Vector2(2.6, -0.26),
-        radius: 0.06,
+        center: new ctx.three.Vector2(-0.9, 0.45),
+        velocity: new ctx.three.Vector2(2.6, 0),
+        radius: 0.1,
       }
 
       const step = (dt: number) => {
+        projectile.center.addScaledVector(projectile.velocity, dt)
         cloth.update(dt)
         cloth.collideWithObstacles([
           {
@@ -180,17 +201,9 @@ export function createClothScenario(
             radius: projectile.radius,
           },
         ], 0.3)
-        projectile.center.addScaledVector(projectile.velocity, dt)
       }
 
-      // Pre-lift cloth if any particle starts below a small threshold to avoid initial overlaps.
-      const initialSphere = cloth.getBoundingSphere()
-      const initialBottom = initialSphere.center.y - initialSphere.radius
-      if (initialBottom < -0.12) {
-        cloth.translateY((-0.12 - initialBottom) + 0.002)
-      }
-
-      return { cloth, step }
+      return { cloth, step, projectile }
     }
 
     default: {

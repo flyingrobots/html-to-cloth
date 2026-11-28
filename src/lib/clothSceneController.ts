@@ -1,3 +1,4 @@
+import { shadeClothGeometry } from './clothShading'
 import * as THREE from 'three'
 import { CcdSettingsState } from '../engine/ccd/CcdSettingsState'
 import { CcdStepperSystem } from '../engine/ccd/CcdStepperSystem'
@@ -34,6 +35,37 @@ import type { PinMode } from '../types/pinMode'
 import { SimWorld, type SimBody, type SimWarmStartConfig, type SimSleepConfig } from './simWorld'
 
 const WARM_START_PASSES = 2
+
+/**
+ * Fabric feel for DOM-captured cloth. The page is treated as a wall behind the sheet (z = 0) and
+ * the viewer stands in front of it, so air and pokes move the fabric toward +Z.
+ */
+const FABRIC = {
+  damping: 0.992,
+  /** Low resistance to folding: reads as soft woven fabric rather than paper. */
+  bendStiffness: 0.02,
+  /** Woven fabric shears easily; this is what lets it drape instead of swinging like a card. */
+  shearStiffness: 0.03,
+  /** Air drag rate (1/s); gives a terminal speed near gravity / drag when falling face-on. */
+  drag: 5,
+  /** Steady breeze off the page plus gusts, in metres per second. */
+  windVelocity: [0.15, 0, 0.6] as const,
+  windTurbulence: 2.2,
+  /** Out-of-plane lift per metre of pointer travel, so a swipe raises a ripple. */
+  pointerLift: 0.7,
+  /**
+   * Longest pointer travel (metres per pointer event) that is passed on as a shove. A fast swipe
+   * should ruffle the fabric, not fling it across the page.
+   */
+  maxPointerShove: 0.003,
+  /** Largest out-of-plane lift one pointer impulse may add, in metres. */
+  maxPointerLift: 0.002,
+  /** Depth of the dent pressed in where the element is clicked, relative to its short side. */
+  clickDent: 0.12,
+  /** Sim-independent timings (ms) of the peel: first all pins but one corner let go, then that one. */
+  peelStartMs: 250,
+  peelEndMs: 1100,
+} as const
 
 export type { PinMode } from '../types/pinMode'
 
@@ -140,25 +172,33 @@ class ClothBodyAdapter implements SimBody, Component {
       const worldRadius = this.getImpulseRadius()
       const localRadius = this.getLocalImpulseRadius(worldRadius)
       const strength = this.getImpulseStrength()
-      const localForce = this.getLocalPointerVelocity().multiplyScalar(strength)
+      const localForce = this.getLocalPointerVelocity()
+        .clampLength(0, FABRIC.maxPointerShove)
+        .multiplyScalar(strength)
       const localPoint = this.getLocalPointerPosition()
-      cloth.applyImpulse(localPoint, localForce, localRadius)
+      const lift = Math.min(FABRIC.maxPointerLift, localForce.length() * FABRIC.pointerLift)
+      cloth.applyImpulse(localPoint, localForce, localRadius, lift)
       this.pointer.needsImpulse = false
     }
 
     cloth.update(dt)
-    this.collisionSystem.apply(cloth)
+    // Static bodies and rigid bodies live in world space; cloth particles live in model space.
+    this.collisionSystem.apply(cloth, worldBody)
 
     const rigidObstacles = this.getRigidObstacles?.() ?? []
     if (rigidObstacles.length > 0) {
       cloth.collideWithObstacles(
-        rigidObstacles.map((b) => ({
-          kind: 'obb' as const,
-          center: { x: b.center.x, y: b.center.y },
-          half: { x: b.half.x, y: b.half.y },
-          angle: b.angle,
-          velocity: b.velocity,
-        })),
+        rigidObstacles.map((b) => {
+          const center = this.toLocalPoint(b.center.x, b.center.y)
+          const half = this.toLocalVector(b.half.x, b.half.y)
+          return {
+            kind: 'obb' as const,
+            center: { x: center.x, y: center.y },
+            half: { x: Math.abs(half.x), y: Math.abs(half.y) },
+            angle: b.angle,
+            velocity: b.velocity,
+          }
+        }),
         0.6
       )
     }
@@ -226,7 +266,29 @@ class ClothBodyAdapter implements SimBody, Component {
   }
 
   wakeIfPointInside(point: THREE.Vector2) {
-    this.item.cloth?.wakeIfPointInside(point)
+    const local = this.toLocalPoint(point.x, point.y)
+    this.item.cloth?.wakeIfPointInside(this._tmpLocalV2.set(local.x, local.y))
+  }
+
+  /** Presses a dent into the fabric at a world-space point (e.g. where the element was clicked). */
+  pokeAt(worldPoint: { x: number; y: number }, depth: number, worldRadius: number) {
+    const local = this.toLocalPoint(worldPoint.x, worldPoint.y)
+    const radius = this.getLocalImpulseRadius(worldRadius)
+    this.item.cloth?.poke(new THREE.Vector2(local.x, local.y), depth, radius)
+  }
+
+  private toLocalPoint(x: number, y: number) {
+    const worldBody = this.record.worldBody
+    if (!worldBody) return { x, y }
+    const local = worldBody.worldToLocalPoint(this._tmpWorldV3.set(x, y, 0), this._tmpLocalV3)
+    return { x: local.x, y: local.y }
+  }
+
+  private toLocalVector(x: number, y: number) {
+    const worldBody = this.record.worldBody
+    if (!worldBody) return { x, y }
+    const local = worldBody.worldToLocalVector(this._tmpWorldV3.set(x, y, 0), this._tmpLocalV3)
+    return { x: local.x, y: local.y }
   }
 
   warmStart(config: SimWarmStartConfig) {
@@ -269,11 +331,18 @@ class ClothBodyAdapter implements SimBody, Component {
   getBoundingSphere(): ReturnType<SimBody['getBoundingSphere']> {
     const cloth = this.item.cloth
     if (cloth) {
+      // The simulation world compares bodies in world space; the cloth reports model space.
       const sphere = cloth.getBoundingSphere()
-      return {
-        center: new THREE.Vector2(sphere.center.x, sphere.center.y),
-        radius: sphere.radius,
+      const worldBody = this.record.worldBody
+      if (!worldBody) {
+        return { center: new THREE.Vector2(sphere.center.x, sphere.center.y), radius: sphere.radius }
       }
+      const center = worldBody.localToWorldPoint(
+        this._tmpLocalV3.set(sphere.center.x, sphere.center.y, 0),
+        this._tmpWorldV3
+      )
+      const scale = Math.max(Math.abs(worldBody.scale.x), Math.abs(worldBody.scale.y))
+      return { center: new THREE.Vector2(center.x, center.y), radius: sphere.radius * scale }
     }
 
     const center = this.record.mesh.position
@@ -292,8 +361,9 @@ class ClothBodyAdapter implements SimBody, Component {
     }
     const { widthMeters = 0, heightMeters = 0 } = this.record ?? {}
     const base = Math.min(widthMeters || 0, heightMeters || 0)
-    const MIN_POINTER_RADIUS = 0.0006
-    const DEFAULT_POINTER_RADIUS = 0.0012
+    // Never smaller than a fingertip (about 20 px at 256 px/m); larger elements scale it up.
+    const MIN_POINTER_RADIUS = 0.08
+    const DEFAULT_POINTER_RADIUS = 0.12
     if (base > 0) {
       return Math.max(MIN_POINTER_RADIUS, base / 12)
     }
@@ -629,15 +699,12 @@ export class ClothSceneController {
       return clamp(round(this.debug.tessellationSegments), 1, 48)
     }
 
-    const viewport = this.domToWebGL!.getViewportPixels()
     const rectW = Number.isFinite(rect.width) ? rect.width : 0
     const rectH = Number.isFinite(rect.height) ? rect.height : 0
-    const vpW = Number.isFinite(viewport.width) ? viewport.width : 0
-    const vpH = Number.isFinite(viewport.height) ? viewport.height : 0
 
-    const area = Math.max(1, rectW * rectH)
-    const screenArea = Math.max(1, vpW * vpH)
-    const s = Math.sqrt(area / screenArea) // proportion of screen by diagonal
+    // Aim for one cell every few pixels along the element's long side so folds have room to form.
+    const TARGET_CELL_PX = 7
+    const longSidePx = Math.max(rectW, rectH)
 
     const MIN_SEGMENTS = clamp(round(this.debug.tessellationMin ?? 6), 1, 40)
     const MAX_TESSELLATION_CAP = 48
@@ -645,7 +712,7 @@ export class ClothSceneController {
     const maxUser = clamp(round(this.debug.tessellationMax ?? maxCap), MIN_SEGMENTS + 2, MAX_TESSELLATION_CAP)
     const MAX = Math.min(clamp(rawMax, MIN_SEGMENTS + 2, MAX_TESSELLATION_CAP), maxUser)
 
-    const desired = round(MIN_SEGMENTS + s * (MAX - MIN_SEGMENTS))
+    const desired = round(longSidePx / TARGET_CELL_PX)
     return clamp(desired, MIN_SEGMENTS, MAX)
   }
 
@@ -671,7 +738,7 @@ export class ClothSceneController {
 
       const clickHandler = (event: MouseEvent) => {
         event.preventDefault()
-        this.activate(element)
+        this.activate(element, event)
       }
 
       element.addEventListener('click', clickHandler)
@@ -687,7 +754,7 @@ export class ClothSceneController {
     }
   }
 
-  private activate(element: HTMLElement) {
+  private activate(element: HTMLElement, click?: { clientX: number; clientY: number }) {
     if (!this.domToWebGL || !this.pool) return
 
     const item = this.items.get(element)
@@ -706,8 +773,14 @@ export class ClothSceneController {
     this.pool.resetGeometry(element)
 
     const cloth = new ClothPhysics(record.mesh, {
-      damping: 0.985,
+      damping: FABRIC.damping,
       constraintIterations: this.debug.constraintIterations,
+      bendStiffness: FABRIC.bendStiffness,
+      shearStiffness: FABRIC.shearStiffness,
+      drag: FABRIC.drag,
+      wind: { velocity: new THREE.Vector3(...FABRIC.windVelocity), turbulence: FABRIC.windTurbulence },
+      backPlaneZ: 0,
+      onGeometrySync: shadeClothGeometry,
     })
 
     cloth.setConstraintIterations(this.debug.constraintIterations)
@@ -720,12 +793,22 @@ export class ClothSceneController {
     // Seed a small, size-relative perturbation to avoid perfectly rigid start.
     // Using a fixed 0.06 meters overwhelmed tiny meshes on some viewports.
     const sizeHint = Math.max(0.0005, Math.min(record.widthMeters, record.heightMeters))
-    const jitter = Math.min(0.02, sizeHint * 0.2)
-    cloth.addTurbulence(jitter)
+    const jitter = Math.min(0.004, sizeHint * 0.02)
+    cloth.addTurbulence(jitter, jitter)
+
+    // Peel: let go of everything except the top corner farthest from the click, so the sheet
+    // swings and drapes from that corner before it drops.
+    const clickWorld = click ? this.domToWebGL.pointerToCanonical(click.clientX, click.clientY) : null
+    const [topLeft, topRight] = cloth.getTopCornerIndices()
+    const clickedRightHalf = clickWorld ? clickWorld.x > record.mesh.position.x : false
+    const lastCorner = clickedRightHalf ? topLeft : topRight
     item.releasePinsTimeout = window.setTimeout(() => {
-      cloth.releaseAllPins()
-      delete item.releasePinsTimeout
-    }, 900)
+      cloth.releasePinsExcept([lastCorner])
+      item.releasePinsTimeout = window.setTimeout(() => {
+        cloth.releaseAllPins()
+        delete item.releasePinsTimeout
+      }, FABRIC.peelEndMs - FABRIC.peelStartMs)
+    }, FABRIC.peelStartMs)
 
     item.cloth = cloth
     item.record = record
@@ -733,6 +816,10 @@ export class ClothSceneController {
     if (material) {
       const wire = this.renderSettingsState ? this.renderSettingsState.wireframe : this.debug.wireframe
       material.wireframe = wire
+      // Folds are drawn as per-vertex light and shadow multiplied over the captured texture.
+      shadeClothGeometry(record.mesh.geometry)
+      material.vertexColors = true
+      material.needsUpdate = true
     }
     const adapterId = this.getBodyId(element)
     const adapter = new ClothBodyAdapter(
@@ -756,6 +843,9 @@ export class ClothSceneController {
     entity.addComponent(adapter)
     item.adapter = adapter
     item.entity = entity
+    if (clickWorld) {
+      adapter.pokeAt(clickWorld, sizeHint * FABRIC.clickDent, sizeHint * 0.9)
+    }
     element.removeEventListener('click', item.clickHandler)
     // Refresh debug overlay data (pins, snapshot) immediately after activation
     this.updateOverlayDebug()
@@ -1293,6 +1383,11 @@ export class ClothSceneController {
     if (mesh) {
       const obj = mesh as unknown as { userData?: Record<string, unknown> }
       obj.userData = { ...(obj.userData || {}), isCloth: false, isStatic: true }
+      const material = mesh.material as THREE.MeshBasicMaterial | undefined
+      if (material) {
+        material.vertexColors = false
+        material.needsUpdate = true
+      }
     }
     this.pool.recycle(element)
     this.pool.resetGeometry(element)

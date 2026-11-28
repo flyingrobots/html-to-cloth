@@ -1,6 +1,11 @@
 import * as THREE from 'three'
 import { edgeToCanonicalX, edgeToCanonicalY } from './units'
-import { ClothPhysics } from './clothPhysics'
+import type { ClothObstacle, ClothPhysics } from './clothPhysics'
+
+/** Converts world-space points into a cloth's model space (see {@link WorldBody}). */
+export type WorldToLocal = {
+  worldToLocalPoint: (world: THREE.Vector3, target?: THREE.Vector3) => THREE.Vector3
+}
 
 type StaticBody = {
   element: HTMLElement
@@ -13,6 +18,8 @@ export class CollisionSystem {
   private staticBodies: StaticBody[] = []
   private viewportWidth = window.innerWidth
   private viewportHeight = window.innerHeight
+  private scratchWorld = new THREE.Vector3()
+  private scratchLocal = new THREE.Vector3()
 
   getStaticCount() {
     return this.staticBodies.length
@@ -59,10 +66,28 @@ export class CollisionSystem {
     }
   }
 
-  apply(cloth: ClothPhysics) {
-    for (const body of this.staticBodies) {
-      cloth.constrainWithinAABB(body.min, body.max)
-    }
+  /**
+   * Pushes cloth particles out of every static body. Static bodies are stored in world space while
+   * cloth particles live in the mesh's model space, so pass the cloth's `transform` to bridge them.
+   */
+  apply(cloth: ClothPhysics, transform?: WorldToLocal | null) {
+    if (this.staticBodies.length === 0) return
+    const obstacles: ClothObstacle[] = this.staticBodies.map((body) => {
+      const a = this.toLocal(body.min.x, body.min.y, transform)
+      const b = this.toLocal(body.max.x, body.max.y, transform)
+      return {
+        kind: 'aabb',
+        min: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) },
+        max: { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) },
+      }
+    })
+    cloth.collideWithObstacles(obstacles)
+  }
+
+  private toLocal(x: number, y: number, transform?: WorldToLocal | null) {
+    if (!transform) return { x, y }
+    const local = transform.worldToLocalPoint(this.scratchWorld.set(x, y, 0), this.scratchLocal)
+    return { x: local.x, y: local.y }
   }
 
   clear() {
