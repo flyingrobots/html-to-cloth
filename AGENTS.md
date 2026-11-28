@@ -1,25 +1,23 @@
-# AGENTS — Workflow, Roadmap, and Communication
+# AGENTS — Workflow, Tasks, and Communication
 
-This file tells the assistant how to work in this repo: how to manage branches, how to use tests, how to keep the ROADMAP up to date, and how to communicate progress.
+This file tells the assistant how to work in this repo: how to manage branches, how to use tests, how tasks are tracked, and how to communicate progress.
 
 The key principles are:
-- **Main-only development.**
+- **One issue, one pull request.**
 - **Tests define behaviour.**
-- **`ROADMAP.md` is the single source of truth for tasks.**
+- **GitHub Issues, in Taskalisk format, are the single source of truth for tasks.**
 
 ---
 
 ## 1. Branch & Git Policy
 
-1. **Main-only development**
-   - All work happens directly on `main`.
-   - Do **not** create new feature branches unless the user explicitly asks for one.
-   - When you need code from an old branch, treat that branch as **read-only**:
-     - Re-implement or cherry-pick minimal code / tests onto `main`.
-     - Never merge old branches wholesale.
+1. **One issue, one branch, one pull request**
+   - Each task issue is delivered by one pull request from its own branch, as the issue's template says: open a draft pull request, link the issue, and mark it ready only when every Acceptance item holds.
+   - Do not commit task work directly to `main`.
+   - Old long-lived branches are **read-only** reference material. See the Branch Mining Policy (section 6).
 
 2. **History discipline**
-   - **No rebases** of `main`. Use merge commits if you ever need to integrate external work.
+   - **No rebases** of `main`. Use merge commits to integrate work.
    - **No force pushes** (`git push --force`, `git reset --hard`, etc.) on shared history.
    - **No amend** of existing commits (`--amend`). Record additional work as new commits.
 
@@ -29,6 +27,8 @@ The key principles are:
      - Implement the minimal code to make them pass.
      - Run the relevant test suites.
    - If CI or tests fail, fix the underlying behaviour rather than mutating history.
+
+What must be true before a pull request merges (required checks, reviews) is not settled yet: it is the decision tracked in flyingrobots/html-to-cloth#45.
 
 ---
 
@@ -69,42 +69,30 @@ The project treats tests as the primary source of truth for behaviour.
 
 ---
 
-## 3. ROADMAP Maintenance (Single Checklist Source)
+## 3. Tasks Live in GitHub Issues (Taskalisk)
 
-`ROADMAP.md` is the **only** file that should contain checklists of work items.
+GitHub Issues are the **only** place tasks are tracked. There is no other task list.
 
-1. **Using the ROADMAP**
-   - Before starting a task, locate it in `ROADMAP.md` under the appropriate milestone.
-   - If it doesn’t exist yet:
-     - Add it under the most relevant milestone (M0, N1, N2, N3, N4, or the follow-up sections).
-     - Keep wording short and action-oriented.
+1. **Format**
+   - Every task issue starts with an `issue-dag/2` frontmatter block and is written from the Taskalisk template for its type (feature, bug, task, decision, research, investigation, spike).
+   - A task is one outcome that one pull request delivers. If it needs "and", it is two issues.
+   - Dependencies are recorded only in `.blocked_by`. Labels, milestones and prose do not create dependencies.
 
-2. **Updating progress**
-   - When you finish a piece of work:
-     - Check off the corresponding `[ ]` item in `ROADMAP.md` → `[x]`.
-     - If the work required new tests, ensure they are committed and passing.
-   - If you partially complete a task:
-     - Prefer splitting it into smaller bullets and checking off the ones that are actually done.
+2. **Finding work**
+   - Compile the plan with the Taskalisk skill (`taskalisk.py --from-github`). Start new work only from open nodes on its frontier.
+   - Do not keep wave numbers, status fields or "next up" lists anywhere by hand.
 
-3. **Adding new tasks**
-   - New tasks must be added to `ROADMAP.md` only:
-     - Avoid introducing new checklists in other docs (design docs should use plain bullets, not `- [ ]`).
-   - When adding a new group of tasks, consider whether it forms a new milestone or fits an existing one.
+3. **Changing issues**
+   - Every write to an issue (a new issue, a body edit, a comment, a close) is proposed first with its exact text, and made only after the owner approves it in that session.
+   - When a pull request merges, propose closing its issue.
 
-4. **Status Report and CHANGELOG**
-   - Keep the `## Status Report` in `ROADMAP.md` roughly accurate:
-     - Update “Current Capabilities”, “Recent Additions”, and “Planned Next Steps” when major changes land.
-   - For substantial roadmap edits:
-     - Append a short note to `## CHANGELOG` describing:
-       - What changed in the roadmap (added/removed tasks, new milestone, etc.).
-       - The date of the change.
+4. **No checklists elsewhere**
+   - Do not introduce `- [ ]` task lists in any file in the repository, including `ROADMAP.md` and `docs/`. Acceptance checklists inside an issue body are the one exception.
+   - `ROADMAP.md` is a frozen historical record of the work up to 2026-11-28. Do not add to it or tick items in it.
 
-5. **No new checklists elsewhere**
-   - When editing docs in `docs/`:
-     - Do **not** introduce new `- [ ]` items.
-     - If you see existing checklists, either:
-       - Move those tasks into `ROADMAP.md` and convert the doc to plain bullets, or
-       - Treat that doc as historical context only.
+5. **Labels in use**
+   - `cool-idea`: an idea worth keeping that is not scheduled.
+   - `bad-code`: code that works against the project (dead, misleading, fragile, or broken by construction).
 
 ---
 
@@ -121,8 +109,8 @@ We keep an append-only log of notable decisions and progress in `BLOG_NOTES.md`.
      - `date`, `time`, `summary`, `topics`, `key_decisions`, `action_items`.
    - Keep it concise but specific enough to reconstruct the decision later.
 
-3. **Relationship to ROADMAP**
-   - `ROADMAP.md` tracks **what** needs to be done and whether it’s done.
+3. **Relationship to issues**
+   - GitHub Issues track **what** needs to be done and whether it’s done.
    - `BLOG_NOTES.md` explains **why** and **how** we did it.
 
 ---
@@ -159,21 +147,20 @@ When taking inspiration from historical Newton branches or other work:
    - Use them as a reference for algorithms, tests, or UX patterns.
 
 2. **Test-first mining**
-   - Start by writing failing tests on `main` that capture the behaviour/feature you want from a branch.
+   - Start by writing failing tests, on the issue's branch, that capture the behaviour/feature you want from the old branch.
    - Then port or re-implement just enough code from the branch to make those tests pass.
 
-3. **Align with ROADMAP**
-   - Before mining, confirm the work fits into an existing milestone or the “Engine Refactor Follow-ups” / “Longer-Term” sections in `ROADMAP.md`.
-   - If not, add an explicit entry to `ROADMAP.md` before proceeding.
+3. **Mine from an issue**
+   - Before mining, there must be a task issue for the behaviour you want, naming the branch and commits only as reference.
+   - If there is none, propose one before proceeding.
 
 ---
 
 ## 7. Summary
 
-- Work on `main` only, with clean, forward-only history.
+- Deliver each issue through its own pull request, with clean, forward-only history.
 - Let tests drive behaviour; treat acceptance scenes as specs.
-- Use `ROADMAP.md` as the **single, unified checklist** for tasks and milestones.
-- Keep the Status Report and CHANGELOG in `ROADMAP.md` up to date as you work.
+- Track tasks only in GitHub Issues, in Taskalisk format.
 - Use design docs for architecture and R&D, not as competing to-do lists.
 
 {"date": "2025-10-24", "time": "18:24", "summary": "Scaffolded engine core and rerouted cloth simulation through the new SimulationSystem with passing tests.", "topics": [{"topic": "Engine integration", "what": "Added EngineWorld plus FixedStepLoop tests and rewired ClothSceneController onto SimulationSystem/SimWorld.", "why": "Needed to kick off engine refactor step 2 and decouple simulation from the camera render loop.", "context": "Simulation previously lived inside ClothSceneController with direct scheduler ticking and no reusable engine core.", "issue": "Lack of engine primitives made it hard to extend systems and share fixed-step logic.", "resolution": "Ported minimal engine primitives, wrapped scheduler in SimulationSystem, and updated integration tests.", "future_work": "Migrate warm-start/sleep tuning into SimulationSystem and split render layer into its own system.", "time_percent": 100}], "key_decisions": ["Drive cloth physics via EngineWorld + FixedStepLoop instead of ClothSceneController's RAF accumulator", "Track engine refactor progress in docs/engine-refactor.md"], "action_items": [{"task": "Move warm-start and sleep threshold logic into SimulationSystem", "owner": "Assistant"}]}
