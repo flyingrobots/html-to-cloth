@@ -664,6 +664,25 @@ describe('ClothSceneController DOM integration', () => {
     webgl.dispose()
   })
 
+  it('does not run a rigid-body pick when the pointer is released over debug UI', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const pickAt = vi.spyOn(webgl.getPhysicsSystem()!, 'pickAt')
+    const panel = document.createElement('div')
+    panel.setAttribute('data-physics-ignore', '')
+    document.body.appendChild(panel)
+
+    panel.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, clientY: 240, bubbles: true }))
+    expect(pickAt).not.toHaveBeenCalled()
+
+    // A release over the page itself still picks.
+    document.body.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, clientY: 240, bubbles: true }))
+    expect(pickAt).toHaveBeenCalledTimes(1)
+
+    webgl.dispose()
+  })
+
   it('resets pointer state and geometry before activating a cloth body', async () => {
     const webgl = new ClothSceneController()
     await webgl.init()
