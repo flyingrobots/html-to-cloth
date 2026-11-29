@@ -75,6 +75,7 @@ GitHub Issues are the **only** place tasks are tracked. There is no other task l
 
 1. **Format**
    - Every task issue starts with an `issue-dag/2` frontmatter block and is written from the Taskalisk template for its type (feature, bug, task, decision, research, investigation, spike).
+   - The templates are installed in `.github/ISSUE_TEMPLATE/`. They are copies of the canonical ones in the Taskalisk skill: change them there, not here.
    - A task is one outcome that one pull request delivers. If it needs "and", it is two issues.
    - Dependencies are recorded only in `.blocked_by`. Labels, milestones and prose do not create dependencies.
 

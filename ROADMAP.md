@@ -2,7 +2,7 @@
 
 > **This file is a historical record, not a task list.** Tasks are tracked only in GitHub Issues, in Taskalisk format (see `AGENTS.md`, section 3). Do not add items here or tick them off.
 >
-> Unticked items below were open when the file was frozen. Some have an issue; the section "Open items without an issue" near the end lists those that do not.
+> Unticked items below were open when the file was frozen. Each now has an issue; the section "Open items, now issues" near the end maps them.
 
 What follows is the checklist and milestone tracker as it stood for the cloth web demo and the Newton engine work.
 
@@ -329,18 +329,19 @@ Each is an issue labelled `cool-idea`: fat-AABB broad phase #55, clothify and re
 
 ---
 
-## Open items without an issue
+## Open items, now issues
 
-These were unticked when the file was frozen and have not been filed. File an issue before starting any of them.
+Every item that was unticked when this file was frozen has an issue:
 
-- Rotate rigid bodies on contact (N2.5).
-- Cloth self-collision (N2.4, optional).
-- Bus panel, log recorder and EventBus benchmark (N3.2).
-- Engine packaging and API stabilisation (N4.1); the evaluation is `docs/engine/package-eval.md`.
-- Longer-term CCD and physics ideas (N4.2).
-- The "Engine Refactor Follow-ups" other than debug-drawer routing (#69): camera configuration through actions, camera spring acceptance criteria, snapshot-only reads, legacy render-loop removal, architecture docs.
+- Rotate rigid bodies on contact (N2.5): #74, after oriented-box pair collisions #73.
+- Cloth self-collision (N2.4, optional): #75.
+- Event-bus tooling (N3.2): bus panel #76, event recorder #77, replay #78, bus benchmark #79.
+- Engine packaging (N4.1): public API decision #80, workspace packages #81, builds #82, CI for built packages #83.
+- Longer-term ideas (N4.2): more continuous-collision pairs #84, sleep islands #85, rope #86, scene editor #87.
+- Engine refactor follow-ups: camera actions #88, camera spring specs #89, frame-loop ownership #90, architecture docs #91, debug-drawer routing #69.
+- Earlier items: manual QA #11, demo script #12, the lockfile #61, the Playwright sandbox suite #70, the body inspector #39.
 
-Other unticked items have issues: manual QA #11, demo script #12, the lockfile #61, the Playwright sandbox suite #70, and the body inspector #39. The "PhysicsRegistry / Discovery" section is unticked but was delivered; see closed issue #43.
+The "PhysicsRegistry / Discovery" section is unticked but was delivered; see closed issue #43.
 
 ---
 
