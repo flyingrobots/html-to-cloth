@@ -369,6 +369,7 @@ export class EventBus {
         for (let seq = startSeq; seq <= endSeq; seq++) {
           const slot = seq & ch.ring.mask
           if (ch.ring.seqHi[slot] !== seq) continue // stale
+          if (ch.ring.valid[slot] !== 1) continue // failed pack or invalidated: never delivered
           if (!ids.has(ch.ring.id[slot])) continue
           if (!mb.push(seq)) {
             // drop oldest then push newest to keep mailbox recent
