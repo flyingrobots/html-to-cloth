@@ -28,5 +28,28 @@ describe('CCD Acceptance: Thin Wall (no tunneling @ 1 substep)', () => {
     const rightFace = out.center.x + A.half.x
     expect(rightFace).toBeLessThanOrEqual(wall.min.x + 1e-4)
   })
-})
 
+  // Oracle: advanceWithCCD's own comment, "place slightly before the surface", with the default
+  // epsilon of 1e-4. A body left touching or inside the wall starts the next sweep overlapping it.
+  it('leaves the moving OBB an epsilon short of the wall, not touching or inside it', () => {
+    const A = obb([0, 0], [0.1, 0.1])
+    const wall = aabb([0.25, -1], [0.26, 1])
+
+    const out = advanceWithCCD(A, { x: 20, y: 0 }, 1 / 60, [wall])
+
+    const rightFace = out.center.x + A.half.x
+    expect(rightFace).toBeLessThan(wall.min.x)
+    expect(wall.min.x - rightFace).toBeCloseTo(1e-4, 6)
+  })
+
+  it('leaves the gap on the near side whichever way the body was moving', () => {
+    const A = obb([1, 0], [0.1, 0.1])
+    const wall = aabb([0.25, -1], [0.26, 1])
+
+    const out = advanceWithCCD(A, { x: -40, y: 0 }, 1 / 60, [wall])
+
+    const leftFace = out.center.x - A.half.x
+    expect(leftFace).toBeGreaterThan(wall.max.x)
+    expect(leftFace - wall.max.x).toBeCloseTo(1e-4, 6)
+  })
+})
