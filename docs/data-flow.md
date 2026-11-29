@@ -30,13 +30,16 @@
 
 ## 4. Frame Update Loop (Render)
 
-1. The app calls `engine.frame(delta)` every RAF.
-2. `WorldRendererSystem.frameUpdate(delta)` reads the pooled camera snapshot from `CameraSystem`, copies it to
-   the orthographic camera owned by `DOMToWebGL`, updates the projection matrix, and calls `render()`.
-3. Rendering MUST run while the engine is paused and MUST NOT mutate any simulation state under any
+1. The app calls `engine.frame(delta)` every RAF. Frame systems run in descending priority.
+2. `DebugOverlaySystem.frameUpdate(delta)` reads `DebugOverlayState` (pointer, visibility) and moves its
+   gizmos. The other overlay and settings systems do the same for theirs.
+3. `WorldRendererSystem.frameUpdate(delta)` runs last (`RENDER_PRIORITY`, the lowest priority). It reads the
+   camera snapshot from `CameraSystem`, copies it to the orthographic camera owned by `DOMToWebGL`, updates
+   the projection matrix, and calls `render()`. Running last is what draws each gizmo in the frame it was
+   moved in; rendering first would draw every gizmo one frame late.
+4. Rendering MUST run while the engine is paused and MUST NOT mutate any simulation state under any
    circumstances. Any attempt to modify world/simulation state during render is a protocol violation
    and results in undefined behaviour.
-4. `DebugOverlaySystem.frameUpdate(delta)` reads `DebugOverlayState` (pointer, visibility) and draws gizmos.
 
 ## 5. Pointer Interaction Flow
 
