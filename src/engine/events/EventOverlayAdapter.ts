@@ -55,12 +55,11 @@ export class EventOverlayAdapter implements EngineSystem {
       if (h.id === EventIds.PerfRow) {
         payload = { ms: r.f32[0] }
       } else if (h.id === EventIds.CollisionV2) {
-        payload = { a: r.i32[0], b: r.i32[1] }
+        payload = { a: r.u32[0], b: r.u32[1] }
       } else if (h.id === EventIds.CcdHit) {
         payload = { t: r.f32[0], nx: r.f32[1], ny: r.f32[2] }
-      } else if (h.id === EventIds.RegistryAdd || h.id === EventIds.RegistryUpdate || h.id === EventIds.RegistryRemove) {
-        payload = { entity: r.i32[0] }
       }
+      // Registry events carry no payload (see publishRegistryEvent); they stay null.
       this.maybeBuffer(ch, h.id, payload, now)
     }
     this.cursor.read('fixedEnd', bufferFrom('fixedEnd'))
