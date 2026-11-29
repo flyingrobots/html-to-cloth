@@ -30,7 +30,7 @@ describe('FixedStepLoop', () => {
     expect(step).toHaveBeenCalledTimes(5)
   })
 
-  it('can pause and resume without losing accumulated time', () => {
+  it('discards accumulated time when paused and steps again after resuming', () => {
     loop.update(0.015)
     expect(step).toHaveBeenCalledTimes(1)
 
