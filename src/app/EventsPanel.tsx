@@ -9,8 +9,39 @@ const FLOAT_MIN_WIDTH = 360
 const FLOAT_MIN_HEIGHT = 240
 /** Height the event list always keeps, however much room the controls would like. */
 const LIST_MIN_HEIGHT = 96
-/** Pixels one arrow-key press grows or shrinks the floating panel by. */
+/** Pixels one arrow-key press moves, grows or shrinks the floating panel by. */
 const FLOAT_KEY_STEP = 16
+/** Closest a floating panel's top-left corner gets to the top and left edges of the page. */
+const FLOAT_EDGE_MARGIN = 8
+
+/** Where the floating panel is and how big it is, in page pixels. Kept as one value so every change fits both at once. */
+type FloatRect = { x: number; y: number; width: number; height: number }
+
+/**
+ * The rectangle a floating panel may have, nearest the one asked for.
+ *
+ * Position first: the corner is no closer than the edge margin to the top and left, and far enough
+ * from the right and bottom that a minimum-size panel is still on screen. Then size: no smaller
+ * than the minimum and never past the right or bottom edge, so the resize grip stays on screen. On
+ * a viewport too small for the minimum, the viewport wins.
+ */
+function fitFloatRect(rect: FloatRect): FloatRect {
+  const maxX = Math.max(FLOAT_EDGE_MARGIN, window.innerWidth - FLOAT_MIN_WIDTH - FLOAT_EDGE_MARGIN)
+  const maxY = Math.max(FLOAT_EDGE_MARGIN, window.innerHeight - FLOAT_MIN_HEIGHT - FLOAT_EDGE_MARGIN)
+  const x = Math.min(Math.max(rect.x, FLOAT_EDGE_MARGIN), maxX)
+  const y = Math.min(Math.max(rect.y, FLOAT_EDGE_MARGIN), maxY)
+  return {
+    x,
+    y,
+    width: Math.min(Math.max(rect.width, FLOAT_MIN_WIDTH), maxFloatWidth(x)),
+    height: Math.min(Math.max(rect.height, FLOAT_MIN_HEIGHT), Math.max(0, window.innerHeight - y - FLOAT_EDGE_MARGIN)),
+  }
+}
+
+/** Widest a floating panel whose left edge is at `x` can be without passing the right edge. */
+function maxFloatWidth(x: number): number {
+  return Math.max(0, window.innerWidth - x - FLOAT_EDGE_MARGIN)
+}
 
 const EVENTS_TABS = ['stream', 'latest', 'stats', 'hud'] as const
 type EventsTab = (typeof EVENTS_TABS)[number]
@@ -39,14 +70,15 @@ export function EventsPanel({
   const [activeTab, setActiveTab] = useState<EventsTab>('stream')
   const [panelHeight, setPanelHeight] = useState(45)
   const [dock, setDock] = useState<'left' | 'right' | 'float'>('right')
-  const [floatPos, setFloatPos] = useState<{ x: number; y: number }>({ x: 24, y: 24 })
-  /** Size of the floating panel in pixels (docked panels size from the sliders instead). */
-  const [floatSize, setFloatSize] = useState<{ width: number; height: number }>({ width: 620, height: 460 })
-  const draggingRef = useRef<{ kind: 'move' | 'resize'; startX: number; startY: number; startW: number; startH: number; startPos: { x: number; y: number } } | null>(null)
+  /** Position and size of the floating panel (a docked panel is sized by its slider instead). */
+  const [floatRect, setFloatRect] = useState<FloatRect>({ x: 24, y: 24, width: 620, height: 460 })
+  const draggingRef = useRef<{ kind: 'move' | 'resize'; startX: number; startY: number; start: FloatRect } | null>(null)
   const [enabledChannels, setEnabledChannels] = useState<Record<Channel, boolean>>({ frameBegin: true, fixedEnd: true, frameEnd: true, immediate: true })
   const [enabledTypes, setEnabledTypes] = useState<Record<string, boolean>>({
-    PointerMove: true,
-    PerfRow: true,
+    // Off by default: perf rows arrive twice a frame and pointer rows on every mouse move, which
+    // buries the events that mean something and makes an idle scene look busy.
+    PointerMove: false,
+    PerfRow: false,
     CcdHit: true,
     Collision: true,
     Registry: true,
@@ -92,8 +124,11 @@ export function EventsPanel({
       const cur = cursorRef.current
       if (!cur) return
       if (!paused) {
-        if (enabledChannels.frameBegin && enabledTypes.PointerMove) {
+        if (enabledChannels.frameBegin) {
+          // Read even when the rows are switched off, as the other channels do. A subscribed
+          // channel that is never read fills its mailbox and then counts every event as a drop.
           cur.read('frameBegin', (h: EventHeaderView, r: EventReader) => {
+            if (!enabledTypes.PointerMove) return
             const x = r.f32[0]; const y = r.f32[1]
             pushRow(h, 'frameBegin', 'PointerMove', `x=${x.toFixed(3)} y=${y.toFixed(3)}`)
           }, 128)
@@ -206,13 +241,11 @@ export function EventsPanel({
       e.preventDefault()
       const dx = e.clientX - drag.startX
       const dy = e.clientY - drag.startY
+      const { start } = drag
       if (drag.kind === 'move') {
-        setFloatPos({ x: Math.max(8, drag.startPos.x + dx), y: Math.max(8, drag.startPos.y + dy) })
+        setFloatRect(fitFloatRect({ ...start, x: start.x + dx, y: start.y + dy }))
       } else if (drag.kind === 'resize') {
-        setFloatSize({
-          width: Math.max(FLOAT_MIN_WIDTH, drag.startW + dx),
-          height: Math.max(FLOAT_MIN_HEIGHT, drag.startH + dy),
-        })
+        setFloatRect(fitFloatRect({ ...start, width: start.width + dx, height: start.height + dy }))
       }
     }
     const onUp = () => { draggingRef.current = null }
@@ -228,6 +261,20 @@ export function EventsPanel({
       draggingRef.current = null
     }
   }, [open])
+
+  // A floating panel is fitted to the viewport when it appears (opened, or switched to floating)
+  // and whenever the window is resized, so it cannot be left off screen.
+  useEffect(() => {
+    if (!open || dock !== 'float') return
+    const fit = () => {
+      // A drag measured against the old window would go on from a stale starting rectangle.
+      draggingRef.current = null
+      setFloatRect(fitFloatRect)
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [open, dock])
 
   const filtered = useMemo(() => {
     if (!query) return rows
@@ -256,10 +303,22 @@ export function EventsPanel({
       kind,
       startX: event.clientX,
       startY: event.clientY,
-      startW: floatSize.width,
-      startH: floatSize.height,
-      startPos: floatPos,
+      start: floatRect,
     }
+  }
+
+  /** Arrow keys on the focused move handle move the panel, with the same edge margin as the mouse. */
+  const moveFromKeyboard = (event: React.KeyboardEvent) => {
+    const steps: Record<string, { dx: number; dy: number }> = {
+      ArrowRight: { dx: FLOAT_KEY_STEP, dy: 0 },
+      ArrowLeft: { dx: -FLOAT_KEY_STEP, dy: 0 },
+      ArrowDown: { dx: 0, dy: FLOAT_KEY_STEP },
+      ArrowUp: { dx: 0, dy: -FLOAT_KEY_STEP },
+    }
+    const step = steps[event.key]
+    if (!step) return
+    event.preventDefault()
+    setFloatRect((rect) => fitFloatRect({ ...rect, x: rect.x + step.dx, y: rect.y + step.dy }))
   }
 
   /**
@@ -284,10 +343,7 @@ export function EventsPanel({
     const step = steps[event.key]
     if (!step) return
     event.preventDefault()
-    setFloatSize((size) => ({
-      width: Math.max(FLOAT_MIN_WIDTH, size.width + step.dw),
-      height: Math.max(FLOAT_MIN_HEIGHT, size.height + step.dh),
-    }))
+    setFloatRect((rect) => fitFloatRect({ ...rect, width: rect.width + step.dw, height: rect.height + step.dh }))
   }
 
   // The panel is a column that clips its content: the header takes the height it needs (it wraps
@@ -298,7 +354,7 @@ export function EventsPanel({
     flexDirection: 'column',
     overflow: 'hidden',
     ...(floating
-      ? { position: 'fixed', left: floatPos.x, top: floatPos.y, width: floatSize.width, height: floatSize.height, zIndex: 1200 }
+      ? { position: 'fixed', left: floatRect.x, top: floatRect.y, width: floatRect.width, height: floatRect.height, zIndex: 1200 }
       : { height: `${panelHeight}vh`, minHeight: 220 }),
   }
 
@@ -324,7 +380,20 @@ export function EventsPanel({
               <Button size="xs" variant={dock === 'right' ? 'filled' : 'light'} onClick={() => setDock('right')}>Dock R</Button>
               <Button size="xs" variant={dock === 'float' ? 'filled' : 'light'} onClick={() => setDock('float')}>Float</Button>
             </Group>
-            {floating ? <Text size="xs" c="dimmed">Drag here to move</Text> : null}
+            {floating ? (
+              <Text
+                size="xs"
+                c="dimmed"
+                component="span"
+                data-testid="events-panel-move-handle"
+                role="button"
+                tabIndex={0}
+                aria-label="Move events panel (drag, or arrow keys)"
+                onKeyDown={moveFromKeyboard}
+              >
+                Drag here to move
+              </Text>
+            ) : null}
           </Group>
           <Group gap="xs" wrap="wrap">
             <TextInput aria-label="Filter events" placeholder="Filter…" value={query} onChange={(e) => setQuery(e.currentTarget.value)} style={{ minWidth: 120 }} />
@@ -513,10 +582,10 @@ export function EventsPanel({
             role="separator"
             tabIndex={0}
             aria-label="Resize events panel (arrow keys)"
-            aria-valuenow={floatSize.width}
-            aria-valuemin={Math.min(FLOAT_MIN_WIDTH, floatSize.width)}
-            aria-valuemax={Math.max(floatSize.width, window.innerWidth)}
-            aria-valuetext={`${floatSize.width} by ${floatSize.height} pixels`}
+            aria-valuenow={floatRect.width}
+            aria-valuemin={Math.min(FLOAT_MIN_WIDTH, floatRect.width)}
+            aria-valuemax={Math.max(floatRect.width, maxFloatWidth(floatRect.x))}
+            aria-valuetext={`${floatRect.width} by ${floatRect.height} pixels`}
             onMouseDown={startDrag('resize')}
             onPointerDown={capturePointer('resize')}
             onKeyDown={resizeFromKeyboard}

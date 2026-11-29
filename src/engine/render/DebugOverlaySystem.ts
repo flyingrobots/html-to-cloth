@@ -32,7 +32,7 @@ export class DebugOverlaySystem implements EngineSystem {
   private readonly view: RenderView
   private readonly state: DebugOverlayState
   private readonly sources: DebugOverlaySources
-  private pointer?: THREE.Mesh
+  private pointer?: THREE.LineLoop
   private attached = false
   private aabbGroup?: THREE.Group
   private domRectGroup?: THREE.Group
@@ -111,6 +111,7 @@ export class DebugOverlaySystem implements EngineSystem {
     mesh.visible = visible
     if (visible) {
       mesh.position.set(this.state.pointer.x, this.state.pointer.y, 0.2)
+      mesh.scale.setScalar(this.state.pointerRadius)
     }
     // Render other gizmos independently of pointer visibility
     this.drawAABBs(!!this.state.drawAABBs)
@@ -121,11 +122,23 @@ export class DebugOverlaySystem implements EngineSystem {
     this.drawWakeMarkers(!!this.state.drawWake)
   }
 
+  /**
+   * The pointer gizmo is a circle showing the pointer's area of influence: fabric inside it is
+   * pushed. It is a unit circle scaled to the current radius, which is larger than the cursor.
+   */
   private ensurePointer() {
     if (!this.pointer) {
-      const geometry = new THREE.SphereGeometry(0.12, 16, 16)
-      const material = new THREE.MeshBasicMaterial({ color: 0x66ccff, wireframe: true })
-      this.pointer = new THREE.Mesh(geometry, material)
+      const segments = 48
+      const points: number[] = []
+      for (let i = 0; i < segments; i++) {
+        const angle = (i / segments) * Math.PI * 2
+        points.push(Math.cos(angle), Math.sin(angle), 0)
+      }
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+      const material = new THREE.LineBasicMaterial({ color: 0x66ccff, transparent: true, opacity: 0.9 })
+      this.pointer = new THREE.LineLoop(geometry, material)
+      this.pointer.name = 'pointer-gizmo'
       this.pointer.visible = false
     }
     return this.pointer

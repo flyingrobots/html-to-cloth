@@ -6,10 +6,15 @@ export type CollisionAABB = {
   max: { x: number; y: number }
 }
 
+/** Pointer influence radius used when the pointer is not over a body that defines its own. */
+export const DEFAULT_POINTER_RADIUS = 0.12
+
 /** Shared state read by DebugOverlaySystem and writable from UI/controller. */
 export class DebugOverlayState {
   /** World-space pointer position in canonical meters. */
   readonly pointer = new THREE.Vector2()
+  /** Radius of the pointer's area of influence in metres; the gizmo is drawn at this size. */
+  pointerRadius = DEFAULT_POINTER_RADIUS
   /** Whether the pointer collider gizmo should be visible. */
   visible = false
   /** Whether to draw static AABBs when visible. */

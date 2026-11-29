@@ -26,7 +26,7 @@ export class WireframeOverlaySystem implements EngineSystem {
   constructor(options: WireframeOverlayOptions) {
     this.view = options.view
     this.settings = options.settings
-    this.priority = 7 // above bus metrics (6) and debug overlay (5), below world renderer (10)
+    this.priority = 7 // above bus metrics (6) and debug overlay (5); the world renderer runs last (RENDER_PRIORITY)
     this.id = 'wireframe-overlay'
   }
 

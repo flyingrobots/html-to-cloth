@@ -65,15 +65,29 @@ export class EventOverlayAdapter implements EngineSystem {
     this.cursor.read('fixedEnd', bufferFrom('fixedEnd'))
     this.cursor.read('frameEnd', bufferFrom('frameEnd'))
 
-    // Flush on explicit request
+    // Flush on explicit request. The flush runs after the read returns: the bus allows one read at
+    // a time, so a sink called from inside a read could not read the bus itself.
+    let flushRequested = false
     this.cursor.read('immediate', (h) => {
-      if (h.id === EventIds.EventLogFlush) this.flush()
+      if (h.id === EventIds.EventLogFlush) flushRequested = true
     })
+    if (flushRequested) this.flush()
 
     // Periodic flush (1s) to avoid unbounded growth
     if (this.buffer.length > 0 && now - this.lastFlush > 1000) {
       this.flush()
     }
+  }
+
+  /**
+   * Logs the pointer moves still queued without applying them to the overlay. Call when the
+   * pointer leaves the scene, so a move queued before it left cannot put the overlay pointer back.
+   */
+  discardPendingPointer(): void {
+    const now = performance.now()
+    this.cursor.read('frameBegin', (_h, r) => {
+      this.maybeBuffer('frameBegin', EventIds.PointerMove, { x: r.f32[0], y: r.f32[1] }, now)
+    })
   }
 
   private maybeBuffer(ch: string, id: number, payload: unknown, ts: number) {
