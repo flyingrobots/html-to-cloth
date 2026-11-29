@@ -4,6 +4,9 @@ import type { EventBus, Channel, EventHeaderView, EventReader, BusStats } from '
 import type { EngineActions } from '../engine/debug/engineActions'
 import { EventIds } from '../engine/events/ids'
 
+const EVENTS_TABS = ['stream', 'latest', 'stats', 'hud'] as const
+type EventsTab = (typeof EVENTS_TABS)[number]
+
 export function EventsPanel({
   open,
   onOpenChange,
@@ -25,7 +28,7 @@ export function EventsPanel({
   const [stats, setStats] = useState<BusStats | null>(null)
   const [paused, setPaused] = useState(() => realTime === false)
   const [autoScroll, setAutoScroll] = useState(true)
-  const [activeTab, setActiveTab] = useState<'stream' | 'latest' | 'stats'>('stream')
+  const [activeTab, setActiveTab] = useState<EventsTab>('stream')
   const [panelHeight, setPanelHeight] = useState(45)
   const [panelWidth, setPanelWidth] = useState(480)
   const [dock, setDock] = useState<'left' | 'right' | 'float'>('right')
@@ -287,7 +290,7 @@ export function EventsPanel({
           </Group>
         </Group>
         <ScrollArea style={{ height: `calc(${panelHeight}vh - 180px)` }} viewportRef={scrollerRef}>
-          <Tabs value={activeTab} onChange={(v) => { if (v === 'stream' || v === 'latest' || v === 'stats') setActiveTab(v) }} keepMounted={false}>
+          <Tabs value={activeTab} onChange={(v) => { const tab = EVENTS_TABS.find((t) => t === v); if (tab) setActiveTab(tab) }} keepMounted={false}>
             <Tabs.List>
             <Tabs.Tab value="stream">Stream</Tabs.Tab>
             <Tabs.Tab value="latest">Latest</Tabs.Tab>
