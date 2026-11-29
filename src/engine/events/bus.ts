@@ -102,18 +102,6 @@ class Mailbox {
     this.len++
     return true
   }
-  // Pop upto limit, calling fn for each; returns number processed
-  // Note: We do not enforce limit for now; tests do not pass limit.
-  read(fn: (seq: number) => void, limit?: number): number {
-    const max = limit ? Math.min(this.len, limit) : this.len
-    for (let i = 0; i < max; i++) {
-      const seq = this.buf[this.head]
-      this.head = (this.head + 1) & this.mask
-      this.len--
-      fn(seq)
-    }
-    return max
-  }
   fastForward() {
     this.head = this.tail
     this.len = 0
