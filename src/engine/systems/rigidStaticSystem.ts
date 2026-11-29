@@ -484,9 +484,11 @@ export class RigidStaticSystem implements EngineSystem {
     }
 
     if (best) {
-      body.center.x = best.center.x
-      body.center.y = best.center.y
-      return { ...best, obstacleVelocity: bestVel ?? { x: 0, y: 0 } }
+      // The sweep ran in the obstacle's frame; add back the obstacle's own travel up to the hit.
+      const obstacleVelocity = bestVel ?? { x: 0, y: 0 }
+      body.center.x = best.center.x + obstacleVelocity.x * dt * best.t
+      body.center.y = best.center.y + obstacleVelocity.y * dt * best.t
+      return { ...best, obstacleVelocity }
     }
 
     body.center.x += body.velocity.x * dt
