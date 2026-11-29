@@ -26,3 +26,22 @@ describe('Circle TOI (analytic)', () => {
   })
 })
 
+
+describe('Circle TOI: circles that already overlap', () => {
+  // Oracle: two circles that overlap at the start of the window are in contact at t = 0,
+  // as the stationary branch of the same function already reports.
+  const A = { c: { x: 0, y: 0 }, r: 0.5 }
+  const B = { c: { x: 0.6, y: 0 }, r: 0.5 }
+
+  it('reports contact at t = 0 when they move slowly and stay overlapped all window', () => {
+    const res = circleCircleTOI(A, { x: 0.1, y: 0 }, B, { x: 0, y: 0 }, 1)
+
+    expect(res).toMatchObject({ hit: true, t: 0 })
+  })
+
+  it('reports contact at t = 0, not the moment they separate, when they pull apart', () => {
+    const res = circleCircleTOI(A, { x: -1, y: 0 }, B, { x: 0, y: 0 }, 1)
+
+    expect(res).toMatchObject({ hit: true, t: 0 })
+  })
+})

@@ -252,9 +252,9 @@ function sweepObbAabbAxisAligned(A: OBB, vRel: Vec2, B: AABB, dt: number): Sweep
 }
 
 /**
- * Top-level CCD sweep entry.
- * Currently supports OBB↔OBB when both are axis-aligned (angle≈0) using swept slabs.
- * The API is stable, so future work can add GJK‑TOI/EPA and rotated OBBs.
+ * Top-level CCD sweep entry for a moving OBB against an OBB or an AABB.
+ * Axis-aligned pairs (angle≈0) use swept slabs; a rotated box on either side uses swept SAT.
+ * A moving AABB is not supported and reports no hit.
  */
 export function sweepTOI(A: OBB | AABB, vRel: Vec2, B: OBB | AABB, dt: number): SweepResult {
   // For now, treat small angles as axis-aligned (tolerance ~1e-4 rad)

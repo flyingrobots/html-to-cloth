@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-// Spec-first API for CCD: a single entry that returns TOI, normal, and optional contact point.
-// Implementation will live in src/engine/ccd/sweep.ts.
-// For now this test intentionally fails (module and behaviour not implemented yet).
+// CCD has a single entry that returns TOI, normal, and optional contact point.
 import { sweepTOI } from '../sweep'
 
 type Vec2 = { x: number; y: number }

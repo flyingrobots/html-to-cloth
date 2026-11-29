@@ -15,10 +15,9 @@ export function circleCircleTOI(
   const aQ = v.x * v.x + v.y * v.y
   const bQ = 2 * (p.x * v.x + p.y * v.y)
   const cQ = p.x * p.x + p.y * p.y - R * R
-  if (aQ < 1e-12) {
-    if (cQ <= 0) return { hit: true, t: 0, normal: norm(p) }
-    return { hit: false }
-  }
+  // Already touching or overlapping at the start of the window: contact at t = 0, moving or not.
+  if (cQ <= 0) return { hit: true, t: 0, normal: norm(p) }
+  if (aQ < 1e-12) return { hit: false }
   const disc = bQ * bQ - 4 * aQ * cQ
   if (disc < 0) return { hit: false }
   const sqrtD = Math.sqrt(disc)
