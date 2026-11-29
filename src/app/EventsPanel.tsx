@@ -218,9 +218,14 @@ export function EventsPanel({
     const onUp = () => { draggingRef.current = null }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
+    // The release is not always seen: the window can lose focus mid-drag.
+    window.addEventListener('blur', onUp)
     return () => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('blur', onUp)
+      // Closing the panel ends any drag in progress, so it cannot resume when the panel reopens.
+      draggingRef.current = null
     }
   }, [open])
 

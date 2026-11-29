@@ -99,6 +99,33 @@ describe('Events panel (spec)', () => {
     ])
   })
 
+  it('floating: a drag left unfinished when the panel closes does not resume when it reopens', async () => {
+    const panel = await openFloating()
+    const user = userEvent.setup()
+    const left = panel.style.left
+
+    // Press on the header, then close the panel before releasing; the release is never seen.
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+    fireEvent.mouseUp(window)
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+
+    fireEvent.mouseMove(window, { clientX: 400, clientY: 300 })
+
+    expect(screen.getByTestId('events-panel').style.left).toBe(left)
+  })
+
+  it('floating: a drag is dropped when the window loses focus', async () => {
+    const panel = await openFloating()
+    const left = panel.style.left
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.blur(window)
+    fireEvent.mouseMove(window, { clientX: 400, clientY: 300 })
+
+    expect(panel.style.left).toBe(left)
+  })
+
   it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
     await openFloating()
 
