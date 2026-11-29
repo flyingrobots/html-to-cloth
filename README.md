@@ -63,7 +63,7 @@ npm run build:laundry
 ```
 
 ```text
-dist-laundry/pass-the-laundry.html: 704 KiB, 1 script and 1 stylesheet inlined
+dist-laundry/pass-the-laundry.html: 705 KiB, 1 script and 1 stylesheet inlined
 ```
 
 Open `dist-laundry/pass-the-laundry.html` by double-clicking it. It needs no server and makes no network request.
@@ -73,6 +73,7 @@ What you can do on the page:
 - **Sign.** Type a name and one line, then press "Hang it up". The form you typed in turns into a card, becomes cloth and is carried up to the line.
 - **Shake the window.** Drag the browser window around the screen. The poles move with the page; the ropes and the fabric lag behind and swing.
 - **Unclip a peg.** Click a peg and the card hangs by one corner. Click the other and it falls into the grass at the bottom of the page, and the rope lifts where it hung. "Peg everything back up" restores the line.
+- **Resize the window.** Nothing resets. The ropes are retied to the poles, each card keeps its turn on the line, and in a narrower window the cards hang closer together.
 - **Pass it on.** Saves `pass-the-laundry-<n>.html`, a copy that contains every signature so far. The file you have open does not change.
 
 How it works:

@@ -38,6 +38,27 @@ describe('where cards hang', () => {
     expect(slots).toHaveLength(2)
     expect(slots[0].x).toBe(75)
   })
+
+  it('squeezes in as many places as it is asked for, inside the poles', () => {
+    const shape = yard({ width: 600 })
+    expect(layoutSlots(shape)).toHaveLength(4)
+    const slots = layoutSlots(shape, 7)
+    expect(slots).toHaveLength(8)
+    const row = slots.filter((slot) => slot.rope === 0)
+    expect(row[0].x - shape.cardWidth / 2).toBeGreaterThanOrEqual(shape.margin)
+    expect(row.at(-1)!.x + shape.cardWidth / 2).toBeLessThanOrEqual(shape.width - shape.margin)
+    expect(row[1].x).toBeGreaterThan(row[0].x)
+  })
+
+  it('offers no fewer places than fit when asked for fewer', () => {
+    expect(layoutSlots(yard(), 1)).toHaveLength(8)
+  })
+
+  it('stacks the places on one spot when the yard is narrower than a card', () => {
+    const slots = layoutSlots(yard({ width: 150 }), 6)
+    expect(slots).toHaveLength(6)
+    expect(new Set(slots.map((slot) => slot.x))).toEqual(new Set([75]))
+  })
 })
 
 describe('what goes on the line', () => {

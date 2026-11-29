@@ -138,6 +138,42 @@ describe('a washing line', () => {
     expect(rope.pointAt(1)).toEqual({ x: 1000, y: 100 })
   })
 
+  it('keeps its shape and its load when its ends are tied closer together', () => {
+    const rope = makeRope()
+    rope.setLoad('card', 0.3, 20)
+    rope.settle(8)
+    const before = rope.pointAt(0.3)
+
+    rope.retie({ x: 0, y: 100 }, { x: 600, y: 100 })
+
+    expect(rope.pointAt(0)).toEqual({ x: 0, y: 100 })
+    expect(rope.pointAt(1)).toEqual({ x: 600, y: 100 })
+    expect(rope.hasLoad('card')).toBe(true)
+    // At once, the same point is the same height and proportionally as far along.
+    expect(rope.pointAt(0.3).x).toBeCloseTo(before.x * 0.6, 6)
+    expect(rope.pointAt(0.3).y).toBeCloseTo(before.y, 6)
+    expect(rope.getRestLength()).toBeCloseTo((600 * 1.02) / 40, 6)
+  })
+
+  it('does not jump when its ends are retied: it moves no faster than before', () => {
+    const rope = makeRope()
+    rope.settle(8)
+    rope.retie({ x: 0, y: 100 }, { x: 900, y: 100 })
+    const before = rope.points()
+    rope.step(1 / 60)
+    const after = rope.points()
+    expect(Math.max(...after.map((p, i) => Math.hypot(p.x - before[i].x, p.y - before[i].y)))).toBeLessThan(3)
+  })
+
+  it('follows an end that is tied higher', () => {
+    const rope = makeRope()
+    rope.settle(8)
+    rope.retie({ x: 0, y: 100 }, { x: 1000, y: 40 })
+    rope.settle(8)
+    expect(rope.pointAt(1)).toEqual({ x: 1000, y: 40 })
+    expect(rope.pointAt(0.9).y).toBeLessThan(rope.pointAt(0.1).y)
+  })
+
   it('reports a point between two nodes on the straight line between them', () => {
     const rope = makeRope({ nodes: 3, slack: 1 })
     expect(rope.pointAt(0.25)).toEqual({ x: 250, y: 100 })

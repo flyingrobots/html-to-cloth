@@ -36,7 +36,8 @@ export class Rope {
   private readonly previousX: Float64Array
   private readonly previousY: Float64Array
   private readonly inverseMass: Float64Array
-  private readonly restLength: number
+  private restLength: number
+  private readonly slack: number
   private readonly gravity: number
   private readonly damping: number
   private readonly iterations: number
@@ -51,6 +52,7 @@ export class Rope {
     this.iterations = Math.max(1, Math.round(options.iterations ?? 40))
     this.breeze = options.breeze ?? 0
     const slack = Math.max(1, options.slack ?? 1.02)
+    this.slack = slack
 
     const n = this.count
     this.x = new Float64Array(n)
@@ -69,6 +71,32 @@ export class Rope {
       this.previousY[i] = this.y[i]
     }
     this.weigh()
+  }
+
+  /**
+   * Ties the ends somewhere else, as when the poles move apart or together. The rope keeps its
+   * shape, its motion and what hangs from it, stretched or squeezed across the new gap, and its
+   * length follows the gap so the sag stays in proportion.
+   */
+  retie(start: Point, end: Point) {
+    const last = this.count - 1
+    const oldStartX = this.x[0]
+    const oldSpanX = this.x[last] - oldStartX
+    const scale = oldSpanX === 0 ? 1 : (end.x - start.x) / oldSpanX
+    const liftStart = start.y - this.y[0]
+    const liftEnd = end.y - this.y[last]
+    for (let i = 0; i <= last; i++) {
+      const lift = liftStart + ((liftEnd - liftStart) * i) / last
+      this.x[i] = start.x + (this.x[i] - oldStartX) * scale
+      this.previousX[i] = start.x + (this.previousX[i] - oldStartX) * scale
+      this.y[i] += lift
+      this.previousY[i] += lift
+    }
+    this.x[0] = this.previousX[0] = start.x
+    this.y[0] = this.previousY[0] = start.y
+    this.x[last] = this.previousX[last] = end.x
+    this.y[last] = this.previousY[last] = end.y
+    this.restLength = (Math.hypot(end.x - start.x, end.y - start.y) * this.slack) / last
   }
 
   /** Hangs `weight` (in rope-node masses) at `at`, a position from 0 to 1 along the rope. Replaces the load of the same name. */

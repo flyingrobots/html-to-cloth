@@ -18,11 +18,19 @@ export type Slot = {
   x: number
 }
 
-/** Every place a card can hang, rope by rope, left to right. Each rope always offers one place. */
-export function layoutSlots(yard: YardShape): Slot[] {
+/**
+ * Every place a card can hang, rope by rope, left to right. Each rope always offers one place.
+ *
+ * `atLeast` asks for that many places even when they do not fit: the cards then hang closer than
+ * `gap`, overlapping if they must, so a yard that gets narrower keeps everything already on it.
+ */
+export function layoutSlots(yard: YardShape, atLeast = 0): Slot[] {
   const usable = yard.width - 2 * yard.margin
-  const perRope = Math.max(1, Math.floor((usable + yard.gap) / (yard.cardWidth + yard.gap)))
-  const spacing = perRope > 1 ? Math.max(yard.cardWidth, (usable - yard.cardWidth) / (perRope - 1)) : 0
+  const fits = Math.max(1, Math.floor((usable + yard.gap) / (yard.cardWidth + yard.gap)))
+  const perRope = Math.max(fits, Math.ceil(atLeast / Math.max(1, yard.ropes)))
+  const even = perRope > 1 ? Math.max(0, usable - yard.cardWidth) / (perRope - 1) : 0
+  // With room to spare the cards never sit closer than edge to edge; squeezed, they share what there is.
+  const spacing = perRope <= fits ? Math.max(yard.cardWidth, even) : even
   const first = yard.width / 2 - (spacing * (perRope - 1)) / 2
   const slots: Slot[] = []
   for (let rope = 0; rope < yard.ropes; rope++) {

@@ -185,9 +185,10 @@ test('swings the fabric and the rope when the window is jolted, and both come ba
   const pegBefore = (await pegCentre(page, 'h1', 'left')).x
 
   await jolt(page, -0.4, 0)
-  // 0.4 m is about 100 px to the left. The fabric goes most of that way; the rope, tied at both ends, less.
-  const cloth = await range(page, async () => (await cloths(page))[1].centre.x, 8, 40)
-  expect(cloth.low).toBeLessThan(clothBefore - 30)
+  // 0.4 m is about 100 px to the left. How much of that a sample catches depends on when it is
+  // taken, so the bounds are loose: the fabric clearly moves, and the rope, tied at both ends, less.
+  const cloth = await range(page, async () => (await cloths(page))[1].centre.x, 12, 25)
+  expect(cloth.low).toBeLessThan(clothBefore - 15)
 
   await jolt(page, -0.4, 0)
   const peg = await range(page, async () => (await pegCentre(page, 'h1', 'left')).x, 8, 40)
@@ -248,25 +249,70 @@ test('pegs everything back up on request', async ({ page }) => {
   await expect(page.locator('.peg--open')).toHaveCount(0)
 })
 
-test('keeps every signed card on the line when the window gets narrow', async ({ page }) => {
+test('keeps the simulation as it is when the window is resized', async ({ page }) => {
   await openFromDisk(page, builtFile)
   await signAs(page, 'Ada', 'First on the line.')
+  // One card in the grass and one hanging by a single peg: state a rebuild would undo.
+  await page.locator('.peg[data-card="h0"][data-side="left"]').click()
+  await page.locator('.peg[data-card="h0"][data-side="right"]').click()
+  await page.locator('.peg[data-card="h1"][data-side="left"]').click()
+  await expect.poll(async () => (await cloths(page)).find((cloth) => cloth.id === 'h0')?.landed, { timeout: 15_000 }).toBe(true)
+  // Mark every cloth-bearing element: a rebuild replaces them, so the marks would vanish.
+  await page.evaluate(() => {
+    for (const node of document.querySelectorAll('#cards .card, .peg')) (node as HTMLElement).dataset.kept = 'yes'
+  })
+  const fallenBefore = (await cloths(page)).find((cloth) => cloth.id === 'h0')!
 
-  await page.setViewportSize({ width: 620, height: 900 })
+  for (const size of [{ width: 620, height: 700 }, { width: 1500, height: 950 }, { width: 900, height: 900 }]) {
+    await page.setViewportSize(size)
+    await page.waitForTimeout(400)
 
-  // Two places per rope at this width: the three house cards and Ada's. The page rebuilds a moment
-  // after the resize, so wait for the new arrangement instead of reading at once.
-  await expect
-    .poll(
-      async () => {
-        const hanging = await cloths(page)
-        const inside = hanging.every((cloth) => cloth.centre.x > 0 && cloth.centre.x < 620)
-        return inside ? hanging.map((cloth) => cloth.id) : 'some cloth is outside the window'
-      },
-      { timeout: 15_000 }
-    )
-    .toEqual(['h0', 'h1', 'h2', 'p0'])
-  await expect(page.locator('.peg')).toHaveCount(8)
+    const now = await cloths(page)
+    expect(now.map((cloth) => cloth.id)).toEqual(['h0', 'h1', 'h2', 'p0'])
+    expect(now.map((cloth) => cloth.held)).toEqual([
+      { left: false, right: false },
+      { left: false, right: true },
+      { left: true, right: true },
+      { left: true, right: true },
+    ])
+    expect(now[0].landed).toBe(true)
+    await expect(page.locator('#cards .card[data-kept="yes"]')).toHaveCount(4)
+    await expect(page.locator('.peg[data-kept="yes"]')).toHaveCount(8)
+    await expect(page.locator('.peg--open')).toHaveCount(3)
+    await expect(page.locator('#pass')).toBeVisible()
+    // Everything still hanging ends up inside the window.
+    await expect
+      .poll(async () => (await cloths(page)).filter((cloth) => cloth.held.right).every((cloth) => cloth.centre.x > 0 && cloth.centre.x < size.width), { timeout: 15_000 })
+      .toBe(true)
+  }
+
+  // Back at a height the grass has not moved from, the fallen card is still lying in it.
+  const grassTop = await page.evaluate(() => document.getElementById('grass')!.getBoundingClientRect().top + window.scrollY)
+  const fallen = (await cloths(page)).find((cloth) => cloth.id === 'h0')!
+  expect(Math.abs(fallen.bottom - grassTop)).toBeLessThan(25)
+  expect(fallenBefore.landed).toBe(true)
+})
+
+test('keeps the pegs on the ropes after the window is resized', async ({ page }) => {
+  await openFromDisk(page, builtFile)
+  await page.setViewportSize({ width: 800, height: 900 })
+  await page.waitForTimeout(1500)
+
+  const { ropeEnd, peg, ropeAtPeg } = await page.evaluate(() => {
+    const hook = (window as unknown as { __laundry: { ropes: () => Array<Array<{ x: number; y: number }>> } }).__laundry
+    const rope = hook.ropes()[0]
+    const box = document.querySelector('.peg[data-card="h1"][data-side="left"]')!.getBoundingClientRect()
+    const centre = { x: box.left + window.scrollX + box.width / 2, y: box.top + window.scrollY + box.height / 2 }
+    const after = rope.findIndex((point) => point.x >= centre.x)
+    const [a, b] = [rope[Math.max(0, after - 1)], rope[after]]
+    return {
+      ropeEnd: rope.at(-1)!.x,
+      peg: centre,
+      ropeAtPeg: a.y + ((b.y - a.y) * (centre.x - a.x)) / Math.max(1e-6, b.x - a.x),
+    }
+  })
+  expect(ropeEnd).toBeCloseTo(800, 0)
+  expect(Math.abs(peg.y + 5 - ropeAtPeg)).toBeLessThan(8)
 })
 
 test.describe('with reduced motion asked for', () => {

@@ -79,7 +79,6 @@ let hasSigned = false
 let scene: LaundryScene | null = null
 /** Bumped by every rebuild so a slower, older one stops when it notices. */
 let generation = 0
-let slotCount = 0
 let ready = false
 /** A card's place on the line. The object is shared with the card's anchors, so moving the slot moves the pins. */
 type Place = { card: HTMLElement; slot: Slot }
@@ -277,7 +276,6 @@ async function rebuild() {
   const mine = ++generation
   ready = false
   const { slots, hanging } = plan()
-  slotCount = slots.length
   scene?.clear()
   placed.clear()
   cardsLayer.replaceChildren()
@@ -324,20 +322,37 @@ async function rebuild() {
   if (mine === generation) ready = true
 }
 
-/** After a resize that keeps the same number of places: restring the ropes and let everything follow its place. */
+/** Places for everything on the line now, plus one for a card that is still to come. */
+function slotsForWhatHangs(): Slot[] {
+  return layoutSlots(yardShape(), placed.size + (hasSigned ? 0 : 1))
+}
+
+/**
+ * After the window changes size. Nothing is rebuilt: the ropes are retied to where the poles now
+ * are, each card keeps its turn on the line and travels to wherever that place has moved, and
+ * whatever was unclipped stays unclipped. A narrower yard hangs the cards closer together.
+ */
 function reflow() {
-  const { slots } = plan()
-  buildRopes()
+  const width = yard.clientWidth
+  ropes.forEach((rope, index) => rope.retie({ x: 0, y: ROPE_TOPS[index] }, { x: width, y: ROPE_TOPS[index] }))
+  const slots = slotsForWhatHangs()
   let position = 0
-  for (const place of placed.values()) {
+  for (const [id, place] of placed) {
     const slot = slots[position++]
     if (!slot) continue
+    // A place that moved a long way is travelled to; a small shift, as while the window edge is
+    // being dragged, is simply followed.
+    const far = slot.rope !== place.slot.rope || Math.abs(slot.x - place.slot.x) > 40
     place.slot = slot
-    placeCard(place.card, slot)
+    if (place.card !== form) placeCard(place.card, slot)
+    if (far) scene?.reglide(id)
   }
+  // A peg may now grip a different spot, or a different rope.
   for (const peg of pegs) {
+    const name = loadName(peg.id, peg.side)
+    for (const rope of ropes) rope.clearLoad(name)
     if (peg.button.disabled) continue
-    ropes[peg.place.slot.rope].setLoad(loadName(peg.id, peg.side), pegPosition(peg.place.slot, peg.side), PEG_WEIGHT)
+    ropes[peg.place.slot.rope].setLoad(name, pegPosition(peg.place.slot, peg.side), PEG_WEIGHT)
   }
   if (!scene) for (const rope of ropes) rope.settle(3)
   drawRopes()
@@ -363,12 +378,15 @@ async function handleSign(event: SubmitEvent) {
   form.replaceChildren(...personCardContent(result.entry, index))
   describe()
 
-  const { slots, hanging } = plan()
-  const slot = slots[hanging.onLine.length - 1]
+  // The next free place: after everything already on the line.
+  const slot = layoutSlots(yardShape(), placed.size + 1)[placed.size]
   // The form stands in as the card until it arrives; the pins already aim at its place on the rope.
   const place: Place | null = slot === undefined ? null : { card: form, slot }
-  const flew = place !== null && slots.length === slotCount && (await clothify(id, form, place))
+  // Registered before it flies, so a resize during the flight moves its place like any other.
+  if (place) placed.set(id, place)
+  const flew = place !== null && (await clothify(id, form, place))
   if (!flew || !scene || place === null) {
+    placed.delete(id)
     form.hidden = true
     passPanel.hidden = false
     await rebuild()
@@ -386,7 +404,6 @@ async function handleSign(event: SubmitEvent) {
   place.card = card
   placeCard(card, place.slot)
   cardsLayer.append(card)
-  placed.set(id, place)
   addPegs(id, label, place)
   form.hidden = true
   passPanel.hidden = false
@@ -494,14 +511,11 @@ function run() {
     for (const rope of ropes) rope.shove(at, clamp(event.movementX), clamp(event.movementY), 36)
   })
 
-  let resizeTimer = 0
   window.addEventListener('resize', () => {
     scene?.resize()
-    window.clearTimeout(resizeTimer)
-    resizeTimer = window.setTimeout(() => {
-      if (layoutSlots(yardShape()).length !== slotCount || !ready) void rebuild()
-      else reflow()
-    }, 150)
+    // Only a page still being built starts over; a built one keeps everything as it is.
+    if (ready) reflow()
+    else void rebuild()
   })
 
   form.addEventListener('submit', (event) => void handleSign(event))
