@@ -235,9 +235,14 @@ export function EventsPanel({
     const onUp = () => { draggingRef.current = null }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
+    // The release is not always seen: the window can lose focus mid-drag.
+    window.addEventListener('blur', onUp)
     return () => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('blur', onUp)
+      // Closing the panel ends any drag in progress, so it cannot resume when the panel reopens.
+      draggingRef.current = null
     }
   }, [open])
 
@@ -299,6 +304,17 @@ export function EventsPanel({
     }))
   }
 
+  /**
+   * Captures the pointer for the length of a move or resize. While captured, every pointer event
+   * targets the handle, which is debug UI, so the scene ignores the pointer (ADR 0001) even when
+   * it runs ahead of the panel's edge onto the page behind.
+   */
+  const capturePointer = (kind: 'move' | 'resize') => (event: React.PointerEvent<HTMLElement>) => {
+    if (!floating || event.button !== 0) return
+    if (kind === 'move' && (event.target as HTMLElement).closest('button, input, label')) return
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+
   /** Arrow keys on the focused grip resize the panel, with the same minimum size as the mouse. */
   const resizeFromKeyboard = (event: React.KeyboardEvent) => {
     const steps: Record<string, { dw: number; dh: number }> = {
@@ -338,6 +354,7 @@ export function EventsPanel({
             align="center"
             data-testid="events-panel-drag-handle"
             onMouseDown={startDrag('move')}
+            onPointerDown={capturePointer('move')}
             style={{ cursor: floating ? 'grab' : 'default', flex: floating ? 1 : undefined, userSelect: 'none' }}
           >
             <Text fw={600}>Events</Text>
@@ -549,8 +566,11 @@ export function EventsPanel({
             tabIndex={0}
             aria-label="Resize events panel (arrow keys)"
             aria-valuenow={floatSize.width}
-            aria-valuemin={FLOAT_MIN_WIDTH}
+            aria-valuemin={Math.min(FLOAT_MIN_WIDTH, floatSize.width)}
+            aria-valuemax={Math.max(floatSize.width, window.innerWidth)}
+            aria-valuetext={`${floatSize.width} by ${floatSize.height} pixels`}
             onMouseDown={startDrag('resize')}
+            onPointerDown={capturePointer('resize')}
             onKeyDown={resizeFromKeyboard}
             style={{
               position: 'absolute',

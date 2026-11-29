@@ -132,6 +132,70 @@ describe('Events panel (spec)', () => {
     expect(parseFloat(panel.style.height)).toBe(window.innerHeight - 24 - 8)
   })
 
+  it('floating: a drag or resize captures the pointer, so its moves never reach the scene behind', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md: the scene ignores a pointer whose
+    // target is debug UI. Capture keeps the target on the handle while the pointer is outside it.
+    await openFloating()
+    const captured: Array<{ testId: string | undefined; pointerId: number }> = []
+    const original = Element.prototype.setPointerCapture
+    Element.prototype.setPointerCapture = function (this: Element, pointerId: number) {
+      captured.push({ testId: (this as HTMLElement).dataset.testid, pointerId })
+    }
+    try {
+      fireEvent.pointerDown(screen.getByTestId('events-panel-resize-handle'), { pointerId: 7, button: 0 })
+      fireEvent.pointerDown(screen.getByTestId('events-panel-drag-handle'), { pointerId: 8, button: 0 })
+      // Pressing a button in the header is not a drag, so it must not capture.
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Float' }), { pointerId: 9, button: 0 })
+    } finally {
+      Element.prototype.setPointerCapture = original
+    }
+
+    expect(captured).toEqual([
+      { testId: 'events-panel-resize-handle', pointerId: 7 },
+      { testId: 'events-panel-drag-handle', pointerId: 8 },
+    ])
+  })
+
+  it('floating: a drag left unfinished when the panel closes does not resume when it reopens', async () => {
+    const panel = await openFloating()
+    const user = userEvent.setup()
+    const left = panel.style.left
+
+    // Press on the header, then close the panel before releasing; the release is never seen.
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+    fireEvent.mouseUp(window)
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+
+    fireEvent.mouseMove(window, { clientX: 400, clientY: 300 })
+
+    expect(screen.getByTestId('events-panel').style.left).toBe(left)
+  })
+
+  it('floating: a drag is dropped when the window loses focus', async () => {
+    const panel = await openFloating()
+    const left = panel.style.left
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.blur(window)
+    fireEvent.mouseMove(window, { clientX: 400, clientY: 300 })
+
+    expect(panel.style.left).toBe(left)
+  })
+
+  it('floating: the resize grip reports a valid range and both dimensions to assistive technology', async () => {
+    await openFloating()
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    const now = Number(grip.getAttribute('aria-valuenow'))
+    const min = Number(grip.getAttribute('aria-valuemin'))
+    const max = Number(grip.getAttribute('aria-valuemax'))
+    expect(min).toBeLessThanOrEqual(now)
+    expect(now).toBeLessThanOrEqual(max)
+    // Oracle: the panel opens floating at 620 by 460.
+    expect(grip.getAttribute('aria-valuetext')).toBe('620 by 460 pixels')
+  })
+
   it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
     await openFloating()
 
