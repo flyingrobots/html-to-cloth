@@ -18,23 +18,28 @@ export type Slot = {
   x: number
 }
 
-/**
- * Every place a card can hang, rope by rope, left to right. Each rope always offers one place.
- *
- * `atLeast` asks for that many places even when they do not fit: the cards then hang closer than
- * `gap`, overlapping if they must, so a yard that gets narrower keeps everything already on it.
- */
-export function layoutSlots(yard: YardShape, atLeast = 0): Slot[] {
+/** How many cards fit side by side on one rope, with the gap between them. Never fewer than one. */
+export function placesPerRope(yard: YardShape): number {
   const usable = yard.width - 2 * yard.margin
-  const fits = Math.max(1, Math.floor((usable + yard.gap) / (yard.cardWidth + yard.gap)))
-  const perRope = Math.max(fits, Math.ceil(atLeast / Math.max(1, yard.ropes)))
-  const even = perRope > 1 ? Math.max(0, usable - yard.cardWidth) / (perRope - 1) : 0
-  // With room to spare the cards never sit closer than edge to edge; squeezed, they share what there is.
-  const spacing = perRope <= fits ? Math.max(yard.cardWidth, even) : even
-  const first = yard.width / 2 - (spacing * (perRope - 1)) / 2
+  return Math.max(1, Math.floor((usable + yard.gap) / (yard.cardWidth + yard.gap)))
+}
+
+/**
+ * Every place a card can hang, rope by rope, left to right, spread evenly between the poles.
+ *
+ * `perRope` fixes how many places each rope has. A line that is already hung passes the number it
+ * was built with, so that when the yard changes width every place slides along its own rope
+ * instead of the places being dealt out afresh: closer together in a narrow yard, overlapping if
+ * they must, and further apart in a wide one.
+ */
+export function layoutSlots(yard: YardShape, perRope = placesPerRope(yard)): Slot[] {
+  const count = Math.max(1, Math.round(perRope))
+  const usable = yard.width - 2 * yard.margin
+  const spacing = count > 1 ? Math.max(0, usable - yard.cardWidth) / (count - 1) : 0
+  const first = yard.width / 2 - (spacing * (count - 1)) / 2
   const slots: Slot[] = []
   for (let rope = 0; rope < yard.ropes; rope++) {
-    for (let i = 0; i < perRope; i++) slots.push({ rope, x: first + spacing * i })
+    for (let i = 0; i < count; i++) slots.push({ rope, x: first + spacing * i })
   }
   return slots
 }

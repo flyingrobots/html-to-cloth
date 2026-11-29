@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseHanging, layoutSlots, type YardShape } from '../layout'
+import { chooseHanging, layoutSlots, placesPerRope, type YardShape } from '../layout'
 
 const yard = (overrides: Partial<YardShape> = {}): YardShape => ({
   width: 1000,
@@ -39,23 +39,30 @@ describe('where cards hang', () => {
     expect(slots[0].x).toBe(75)
   })
 
-  it('squeezes in as many places as it is asked for, inside the poles', () => {
+  it('keeps a fixed number of places per rope inside the poles when the yard gets narrow', () => {
     const shape = yard({ width: 600 })
-    expect(layoutSlots(shape)).toHaveLength(4)
-    const slots = layoutSlots(shape, 7)
-    expect(slots).toHaveLength(8)
-    const row = slots.filter((slot) => slot.rope === 0)
-    expect(row[0].x - shape.cardWidth / 2).toBeGreaterThanOrEqual(shape.margin)
-    expect(row.at(-1)!.x + shape.cardWidth / 2).toBeLessThanOrEqual(shape.width - shape.margin)
+    expect(placesPerRope(shape)).toBe(2)
+    const row = layoutSlots(shape, 4).filter((slot) => slot.rope === 0)
+    expect(row).toHaveLength(4)
+    expect(row[0].x - shape.cardWidth / 2).toBeCloseTo(shape.margin, 10)
+    expect(row.at(-1)!.x + shape.cardWidth / 2).toBeCloseTo(shape.width - shape.margin, 10)
     expect(row[1].x).toBeGreaterThan(row[0].x)
   })
 
-  it('offers no fewer places than fit when asked for fewer', () => {
-    expect(layoutSlots(yard(), 1)).toHaveLength(8)
+  it('slides every place smoothly as the yard changes width, never jumping or changing rope', () => {
+    let previous = layoutSlots(yard({ width: 1400 }), 4)
+    for (let width = 1399; width >= 200; width--) {
+      const now = layoutSlots(yard({ width }), 4)
+      now.forEach((slot, index) => {
+        expect(slot.rope).toBe(previous[index].rope)
+        expect(Math.abs(slot.x - previous[index].x)).toBeLessThanOrEqual(1)
+      })
+      previous = now
+    }
   })
 
   it('stacks the places on one spot when the yard is narrower than a card', () => {
-    const slots = layoutSlots(yard({ width: 150 }), 6)
+    const slots = layoutSlots(yard({ width: 150 }), 3)
     expect(slots).toHaveLength(6)
     expect(new Set(slots.map((slot) => slot.x))).toEqual(new Set([75]))
   })

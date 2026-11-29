@@ -8,7 +8,7 @@ import {
   type Entry,
   type Guestbook,
 } from './guestbook'
-import { chooseHanging, layoutSlots, type Slot, type YardShape } from './layout'
+import { chooseHanging, layoutSlots, placesPerRope, type Slot, type YardShape } from './layout'
 import { Rope, type Point } from './rope'
 import { LaundryScene, type Anchor, type ClothReport, type Side } from './scene'
 import { WindowMotion } from './windowMotion'
@@ -80,6 +80,8 @@ let scene: LaundryScene | null = null
 /** Bumped by every rebuild so a slower, older one stops when it notices. */
 let generation = 0
 let ready = false
+/** How many places each rope was built with. A resize keeps it, so cards slide and never change rope. */
+let perRope = 1
 /** A card's place on the line. The object is shared with the card's anchors, so moving the slot moves the pins. */
 type Place = { card: HTMLElement; slot: Slot }
 const placed = new Map<string, Place>()
@@ -224,7 +226,8 @@ function addPegs(id: string, label: string, place: Place) {
 }
 
 function plan() {
-  const slots = layoutSlots(yardShape())
+  perRope = placesPerRope(yardShape())
+  const slots = layoutSlots(yardShape(), perRope)
   // Until this reader signs, one place stays free for their card.
   const hanging = chooseHanging(book.entries, HOUSE_CARDS, slots.length, hasSigned ? 0 : 1)
   return { slots, hanging }
@@ -322,37 +325,26 @@ async function rebuild() {
   if (mine === generation) ready = true
 }
 
-/** Places for everything on the line now, plus one for a card that is still to come. */
-function slotsForWhatHangs(): Slot[] {
-  return layoutSlots(yardShape(), placed.size + (hasSigned ? 0 : 1))
-}
-
 /**
  * After the window changes size. Nothing is rebuilt: the ropes are retied to where the poles now
- * are, each card keeps its turn on the line and travels to wherever that place has moved, and
- * whatever was unclipped stays unclipped. A narrower yard hangs the cards closer together.
+ * are and every place slides along its own rope, taking its card and pegs with it. Whatever was
+ * unclipped stays unclipped. A narrower yard hangs the cards closer together.
  */
 function reflow() {
   const width = yard.clientWidth
   ropes.forEach((rope, index) => rope.retie({ x: 0, y: ROPE_TOPS[index] }, { x: width, y: ROPE_TOPS[index] }))
-  const slots = slotsForWhatHangs()
+  const slots = layoutSlots(yardShape(), perRope)
   let position = 0
-  for (const [id, place] of placed) {
+  for (const place of placed.values()) {
     const slot = slots[position++]
     if (!slot) continue
-    // A place that moved a long way is travelled to; a small shift, as while the window edge is
-    // being dragged, is simply followed.
-    const far = slot.rope !== place.slot.rope || Math.abs(slot.x - place.slot.x) > 40
     place.slot = slot
     if (place.card !== form) placeCard(place.card, slot)
-    if (far) scene?.reglide(id)
   }
-  // A peg may now grip a different spot, or a different rope.
+  // Each peg now grips a slightly different spot on its rope.
   for (const peg of pegs) {
-    const name = loadName(peg.id, peg.side)
-    for (const rope of ropes) rope.clearLoad(name)
     if (peg.button.disabled) continue
-    ropes[peg.place.slot.rope].setLoad(name, pegPosition(peg.place.slot, peg.side), PEG_WEIGHT)
+    ropes[peg.place.slot.rope].setLoad(loadName(peg.id, peg.side), pegPosition(peg.place.slot, peg.side), PEG_WEIGHT)
   }
   if (!scene) for (const rope of ropes) rope.settle(3)
   drawRopes()
@@ -379,7 +371,7 @@ async function handleSign(event: SubmitEvent) {
   describe()
 
   // The next free place: after everything already on the line.
-  const slot = layoutSlots(yardShape(), placed.size + 1)[placed.size]
+  const slot = layoutSlots(yardShape(), perRope)[placed.size]
   // The form stands in as the card until it arrives; the pins already aim at its place on the rope.
   const place: Place | null = slot === undefined ? null : { card: form, slot }
   // Registered before it flies, so a resize during the flight moves its place like any other.

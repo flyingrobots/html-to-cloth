@@ -182,17 +182,6 @@ export class LaundryScene {
     })
   }
 
-  /**
-   * Tells the pins of `id` that their anchors have moved somewhere else. They travel there, as on
-   * the first journey, without snapping across the gap.
-   */
-  reglide(id: string) {
-    const item = this.hung.get(id)
-    if (!item) return
-    for (const pin of [item.pins.left, item.pins.right]) pin.attached = false
-    item.cloth.wake()
-  }
-
   /** Lets go of one pin. With both gone the cloth falls to the floor. */
   release(id: string, side: Side) {
     const item = this.hung.get(id)

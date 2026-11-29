@@ -293,6 +293,40 @@ test('keeps the simulation as it is when the window is resized', async ({ page }
   expect(fallenBefore.landed).toBe(true)
 })
 
+test('slides pegs and cards smoothly along their own rope as the window narrows', async ({ page }) => {
+  await openFromDisk(page, builtFile)
+  await signAs(page, 'Ada', 'First on the line.')
+  const secondRopeTop = await page.evaluate(
+    () => (window as unknown as { __laundry: { ropes: () => Array<Array<{ x: number; y: number }>> } }).__laundry.ropes()[1][0].y
+  )
+  const read = async () => {
+    const hanging = await cloths(page)
+    return {
+      pegs: await Promise.all((['h0', 'h1', 'h2', 'p0'] as const).map((id) => pegCentre(page, id, 'left'))),
+      pins: hanging.map((cloth) => cloth.centre),
+    }
+  }
+
+  let previous = await read()
+  for (let width = 1260; width >= 420; width -= 20) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.waitForTimeout(40)
+    const now = await read()
+    now.pegs.forEach((peg, index) => {
+      // 20 px off the width moves a place by at most that much. A dealt-out layout jumps by hundreds.
+      expect(Math.abs(peg.x - previous.pegs[index].x), `peg ${index} at width ${width}`).toBeLessThan(40)
+      expect(peg.y, `peg ${index} at width ${width} left its rope`).toBeLessThan(secondRopeTop - 40)
+      expect(peg.x).toBeGreaterThan(0)
+      expect(peg.x).toBeLessThan(width)
+    })
+    now.pins.forEach((centre, index) => {
+      expect(Math.abs(centre.x - previous.pins[index].x), `cloth ${index} at width ${width}`).toBeLessThan(60)
+      expect(centre.y, `cloth ${index} at width ${width} left its rope`).toBeLessThan(secondRopeTop + 40)
+    })
+    previous = now
+  }
+})
+
 test('keeps the pegs on the ropes after the window is resized', async ({ page }) => {
   await openFromDisk(page, builtFile)
   await page.setViewportSize({ width: 800, height: 900 })
