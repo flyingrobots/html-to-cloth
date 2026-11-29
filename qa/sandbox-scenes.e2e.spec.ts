@@ -31,7 +31,7 @@ async function prepareScene(page: import('@playwright/test').Page, sceneId: stri
     const h = (window as any).__playwrightHarness
     if (!h) throw new Error('missing harness')
     if (h.ready && typeof h.ready.then === 'function') {
-      try { await h.ready } catch {}
+      try { await h.ready } catch { /* a rejected ready promise still lets the scene load */ }
     }
     if (h.loadScene) await h.loadScene(id)
     if (!document.querySelector('.rigid-static')) {
@@ -309,7 +309,7 @@ test.describe('Sandbox scene selection smoke (harness)', () => {
     expect(Math.abs((stepped as any).actual.max.y - (stepped as any).expected.max.y)).toBeLessThanOrEqual(tol)
   })
 
-  test('falls back when visualViewport is missing and still maps DOM rects', async ({ page, browserName }) => {
+  test('falls back when visualViewport is missing and still maps DOM rects', async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (err) => errors.push(err.message))
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()) })

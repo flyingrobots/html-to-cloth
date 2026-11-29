@@ -29,9 +29,9 @@ describe('EventBus: per-subscriber mailboxes', () => {
     const a = bus.subscribe('A', [{ channel: 'frameEnd', ids: [ID] }])
     const b = bus.subscribe('B', [{ channel: 'frameEnd', ids: [ID] }])
     // Publish 3 events; mailboxCapacity=2 → A or B will drop one if not read yet
-    const s0 = bus.publish('frameEnd', ID, () => {})
-    const s1 = bus.publish('frameEnd', ID, () => {})
-    const s2 = bus.publish('frameEnd', ID, () => {})
+    bus.publish('frameEnd', ID, () => {})
+    bus.publish('frameEnd', ID, () => {})
+    bus.publish('frameEnd', ID, () => {})
 
     const seenA: number[] = []
     a.read('frameEnd', (h) => seenA.push(h.seq))

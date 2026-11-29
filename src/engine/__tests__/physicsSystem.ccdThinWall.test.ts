@@ -5,7 +5,6 @@ import { PhysicsSystem } from '../systems/physicsSystem'
 
 /**
  * Acceptance: High-speed rigid body must not tunnel through a thin static wall when CCD policy is enabled.
- * The current PhysicsSystem lacks CCD integration, so this test should fail until CCD policy + swept TOI are wired in.
  */
 describe('PhysicsSystem CCD thin wall (R1 promoted to PhysicsSystem)', () => {
   it('stops a fast body at a thin wall and emits at least one CollisionV2 event', () => {
@@ -17,7 +16,6 @@ describe('PhysicsSystem CCD thin wall (R1 promoted to PhysicsSystem)', () => {
       enableDynamicPairs: false,
     }) as any
 
-    // Future CCD policy hook (expected to exist once implemented).
     if (typeof physics.configureCcd === 'function') {
       physics.configureCcd({ speedThreshold: 1, epsilon: 1e-4 })
     }

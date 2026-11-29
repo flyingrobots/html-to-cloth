@@ -64,3 +64,30 @@ describe('WakeMarkerSystem', () => {
   })
 })
 
+
+describe('WakeMarkerSystem marker lifetime', () => {
+  const visibleFramesFor = (lifetimeFrames: number) => {
+    const bus = new EventBus({ capacity: 32, mailboxCapacity: 32 })
+    const overlay = new DebugOverlayState()
+    const system = new WakeMarkerSystem({
+      bus,
+      overlay,
+      getPosition: () => ({ x: 0, y: 0 }),
+      lifetimeFrames,
+    })
+    bus.publish('fixedEnd', EventIds.Wake, (w) => {
+      w.u32[0] = 1
+    })
+    const visible: number[] = []
+    for (let frame = 0; frame < lifetimeFrames + 3; frame++) {
+      system.frameUpdate()
+      visible.push(overlay.wakeMarkers.length)
+    }
+    return visible.filter((count) => count === 1).length
+  }
+
+  // Oracle: the option's doc, "Number of frameUpdate calls a marker should persist for."
+  it.each([1, 2, 3, 12])('shows a marker for exactly lifetimeFrames = %i frame updates', (lifetimeFrames) => {
+    expect(visibleFramesFor(lifetimeFrames)).toBe(lifetimeFrames)
+  })
+})

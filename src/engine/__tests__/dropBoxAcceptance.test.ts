@@ -29,7 +29,7 @@ describe('Drop Box acceptance (engine-level)', () => {
     const cursor = bus.subscribe('drop-box', [
       {
         channel: 'fixedEnd',
-        ids: [EventIds.CollisionV2],
+        ids: [EventIds.CollisionV2, EventIds.Sleep],
       },
     ])
 
@@ -59,6 +59,7 @@ describe('Drop Box acceptance (engine-level)', () => {
     const dt = 1 / 60
     const totalSteps = 480
     let sawCollision = false
+    let sawSleep = false
 
     for (let i = 0; i < totalSteps; i++) {
       world.step(dt)
@@ -70,12 +71,15 @@ describe('Drop Box acceptance (engine-level)', () => {
           if (entityA === bodyId) {
             sawCollision = true
           }
+        } else if (id === EventIds.Sleep && record.u32[0] >>> 0 === bodyId) {
+          sawSleep = true
         }
       })
 
-      if (sawCollision) break
+      if (sawCollision && sawSleep) break
     }
 
     expect(sawCollision).toBe(true)
+    expect(sawSleep).toBe(true)
   })
 })
