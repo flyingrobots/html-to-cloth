@@ -2,7 +2,7 @@
 
 > **This file is a historical record, not a task list.** Tasks are tracked only in GitHub Issues, in Taskalisk format (see `AGENTS.md`, section 3). Do not add items here or tick them off.
 >
-> Unticked items below were open when the file was frozen. Each now has an issue; the section "Open items, now issues" near the end maps them.
+> Unticked items below were unticked when the file was frozen. The section "Open items, now issues" near the end maps each one to its issue, or says why it has none.
 
 What follows is the checklist and milestone tracker as it stood for the cloth web demo and the Newton engine work.
 
@@ -176,7 +176,7 @@ Goal: integrate CCD into the main rigid lane for high-speed bodies, introduce cl
 - [x] Always start in real time; a pause from an earlier visit is no longer restored from `localStorage`.
 - [x] Refresh sleep circles and rigid outlines every frame (they only updated on pointer moves).
 - [x] Remove the stray yellow line: the CCD demo wall is drawn only while the probe demo is on.
-- [ ] Re-sync `package-lock.json` with `package.json` (Mantine 7 vs 8) so `npm ci` works again. Now #61: CI fails at this step on every run.
+- [ ] Re-sync `package-lock.json` with `package.json` (Mantine 7 vs 8) so `npm ci` works again. Now #61: when this file was frozen, CI failed at this step on every run.
 - [ ] Optional: cloth self-collision, so piled fabric keeps some thickness.
 
 ### N2.5 Sandbox Scenes That Work (rigid contact and scene wiring)
@@ -317,7 +317,7 @@ Goal: centralize discovery of physics-relevant DOM nodes and surface descriptors
 
 ## Open owner decisions (as of 2026-11-28)
 
-- CI fails at `npm ci` on every run: #61, then the lint errors: #62.
+- CI failed at `npm ci` on every run: #61, then the lint errors: #62.
 - How changes to `main` are gated: #45.
 - `scripts/gh_newton.sh` on `feat/world-sleep-guard-and-tessellation-options` creates a milestone, labels and issues through `gh`. It was run in 2025 (issues #33 to #41 came from it). Do not run it again.
 
@@ -331,7 +331,7 @@ Each is an issue labelled `cool-idea`: fat-AABB broad phase #55, clothify and re
 
 ## Open items, now issues
 
-Every item that was unticked when this file was frozen has an issue:
+These items were unticked when this file was frozen, and each has an issue:
 
 - Rotate rigid bodies on contact (N2.5): #74, after oriented-box pair collisions #73.
 - Cloth self-collision (N2.4, optional): #75.
@@ -341,7 +341,18 @@ Every item that was unticked when this file was frozen has an issue:
 - Engine refactor follow-ups: camera actions #88, camera spring specs #89, frame-loop ownership #90, architecture docs #91, debug-drawer routing #69.
 - Earlier items: manual QA #11, demo script #12, the lockfile #61, the Playwright sandbox suite #70, the body inspector #39.
 
-The "PhysicsRegistry / Discovery" section is unticked but was delivered; see closed issue #43.
+These items are unticked but need no issue, because the work was done and only the box was left:
+
+- The "PhysicsRegistry / Discovery" section was delivered; see closed issue #43.
+- "Define a CCD policy for `PhysicsSystem`" (N2.1) and "Extend `physicsScenarios.ts`" (N2.3): every sub-item under each is ticked.
+- "Extend EventsPanel: support filtering by event type/channel" (N3.1): the panel has a checkbox per channel and per event type.
+- "Run the full test suite after major refactors" (engine refactor follow-ups) is a practice, not a task; `AGENTS.md` section 1 carries it.
+
+These items were still open when this file was frozen and have no issue. They are not tracked anywhere else:
+
+- "Extend EventsPanel: provide a combined view of CollisionV2, Sleep/Wake, CCD hits, Picks" (N3.1). The panel shows collisions, sleeps, CCD hits and picks in one stream; it does not subscribe to wake events.
+- "Ensure DOM capture meshes, pointer helpers, and overlays read the camera snapshot without mutating simulation state" (engine refactor follow-ups).
+- "Surface inspector metrics derived from engine snapshots" (engine refactor follow-ups). The body inspector, #39, is the nearest issue but does not name these metrics.
 
 ---
 
@@ -474,4 +485,4 @@ This section records changes made to `ROADMAP.md` itself. New entries should be 
   - Added N2.4 Fabric Realism with completed solver, shading, collision and scenario tasks, plus open follow-ups (e2e run, overlay staleness, lockfile sync, self-collision).
   - Added N2.5 Sandbox Scenes That Work (rigid contact rewrite, shared scene layouts, C1/C2 redesign); closed the two N2.4 overlay follow-ups.
   - Reviewed the four unmerged branches as feedback on this roadmap: added N2.6 (seven accepted tasks) and N3.3 (performance budgets), a "Cool Ideas" section (six ideas, not scheduled) and "Open owner decisions" (three CRITICAL items).
-  - Froze this file. Tasks moved to GitHub Issues in Taskalisk format; the sections added earlier today now point at their issues.
+  - Froze this file. Tasks moved to GitHub Issues in Taskalisk format; the sections added earlier today now point at their issues. The counts in the entry above describe those sections as first written: they now list nine issues under N2.6 and nine cool ideas, and "Open owner decisions" no longer marks anything CRITICAL.

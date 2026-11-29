@@ -61,7 +61,7 @@ For quick demos, the debug palette includes presets that apply multiple settings
 - Floaty – gravity 6.0, 3 iterations, looser sleep (0.0005, 80f), 1.2× zoom, warm-start 2 passes
 - Crisp – gravity 9.81, 6 iterations, default sleep (0.001, 60f), 1.0× zoom, warm-start 3 passes
 - Heavy – gravity 14.0, 8 iterations, tighter sleep (0.002, 40f), 0.9× zoom, warm-start 1 pass
-- Manual QA scenarios are listed in [`TEST_PLAN.md`](TEST_PLAN.md); progress is tracked in [`PROGRESS_CHECKLIST.md`](PROGRESS_CHECKLIST.md).
+- Manual QA scenarios are listed in [`TEST_PLAN.md`](TEST_PLAN.md). Tasks are tracked in GitHub Issues; [`AGENTS.md`](AGENTS.md), section 3, says how.
 
 ## Workflow
 

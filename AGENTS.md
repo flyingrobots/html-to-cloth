@@ -12,7 +12,7 @@ The key principles are:
 ## 1. Branch & Git Policy
 
 1. **One issue, one branch, one pull request**
-   - Each task issue is delivered by one pull request from its own branch, as the issue's template says: open a draft pull request, link the issue, and mark it ready only when every Acceptance item holds.
+   - Each task issue is delivered by one pull request from its own branch, as the issue's template says: open a draft pull request, link the issue, and mark it ready only when every item under Acceptance and in the Definition of Done is true and CI passes.
    - Do not commit task work directly to `main`.
    - Old long-lived branches are **read-only** reference material. See the Branch Mining Policy (section 6).
 
@@ -66,6 +66,7 @@ The project treats tests as the primary source of truth for behaviour.
    - Before starting a new milestone (or sub-milestone), add failing acceptance tests that encode the desired behaviour for the upcoming tasks. Do this **before** implementing code.
    - Target levels: engine acceptance (unit/integration), DSL scene coverage, and sandbox/UI smoke tests so the mapping stays 1:1.
    - Keep the failing tests in place until the behaviour is implemented; they are the acceptance criteria for that milestone slice.
+   - Failing tests live on the branch of the issue they belong to. They do not merge to `main` while they fail.
 
 ---
 
@@ -88,7 +89,7 @@ GitHub Issues are the **only** place tasks are tracked. There is no other task l
    - When a pull request merges, propose closing its issue.
 
 4. **No checklists elsewhere**
-   - Do not introduce `- [ ]` task lists in any file in the repository, including `ROADMAP.md` and `docs/`. Acceptance checklists inside an issue body are the one exception.
+   - Do not introduce `- [ ]` task lists in any file in the repository, including `ROADMAP.md` and `docs/`. The one exception is the checklists the Taskalisk templates define, Prerequisites and Acceptance: in an issue body, and in the template files under `.github/ISSUE_TEMPLATE/` that produce them.
    - `ROADMAP.md` is a frozen historical record of the work up to 2026-11-28. Do not add to it or tick items in it.
 
 5. **Labels in use**
