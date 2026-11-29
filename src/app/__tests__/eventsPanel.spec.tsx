@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MantineProvider } from '@mantine/core'
 import App from '../../App'
+import { EventsPanel } from '../EventsPanel'
+import { EventBus } from '../../engine/events/bus'
+import { EventIds } from '../../engine/events/ids'
 
 function modKey() {
   const isMac = (globalThis.navigator?.platform || '').toLowerCase().includes('mac')
@@ -404,3 +408,26 @@ describe('Events panel (spec)', () => {
     expect(await screen.findByText('visualViewport')).toBeTruthy()
   })
 })
+
+describe('Events panel and the event bus', () => {
+  it('keeps reading pointer moves while their rows are switched off, so its mailbox does not fill', async () => {
+    const bus = new EventBus({ capacity: 64, mailboxCapacity: 64 })
+    render(
+      <MantineProvider>
+        <EventsPanel open onOpenChange={() => {}} bus={bus} />
+      </MantineProvider>
+    )
+    // PointerMove rows are off by default.
+    for (let i = 0; i < 10; i++) {
+      bus.publish('frameBegin', EventIds.PointerMove, (w) => {
+        w.f32[0] = i
+        w.f32[1] = i
+      })
+    }
+    const backlog = () => bus.stats().subscribers.mailboxes.find((m) => m.id === 'ui.eventsPanel')?.frameBegin
+
+    await waitFor(() => expect(backlog()).toBe(0))
+    expect(screen.queryByText('PointerMove', { selector: 'td' })).toBeNull()
+  })
+})
+

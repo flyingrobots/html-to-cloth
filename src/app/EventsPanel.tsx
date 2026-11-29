@@ -124,8 +124,11 @@ export function EventsPanel({
       const cur = cursorRef.current
       if (!cur) return
       if (!paused) {
-        if (enabledChannels.frameBegin && enabledTypes.PointerMove) {
+        if (enabledChannels.frameBegin) {
+          // Read even when the rows are switched off, as the other channels do. A subscribed
+          // channel that is never read fills its mailbox and then counts every event as a drop.
           cur.read('frameBegin', (h: EventHeaderView, r: EventReader) => {
+            if (!enabledTypes.PointerMove) return
             const x = r.f32[0]; const y = r.f32[1]
             pushRow(h, 'frameBegin', 'PointerMove', `x=${x.toFixed(3)} y=${y.toFixed(3)}`)
           }, 128)
