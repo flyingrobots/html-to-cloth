@@ -126,6 +126,19 @@ describe('Events panel (spec)', () => {
     expect(panel.style.left).toBe(left)
   })
 
+  it('floating: the resize grip reports a valid range and both dimensions to assistive technology', async () => {
+    await openFloating()
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    const now = Number(grip.getAttribute('aria-valuenow'))
+    const min = Number(grip.getAttribute('aria-valuemin'))
+    const max = Number(grip.getAttribute('aria-valuemax'))
+    expect(min).toBeLessThanOrEqual(now)
+    expect(now).toBeLessThanOrEqual(max)
+    // Oracle: the panel opens floating at 620 by 460.
+    expect(grip.getAttribute('aria-valuetext')).toBe('620 by 460 pixels')
+  })
+
   it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
     await openFloating()
 

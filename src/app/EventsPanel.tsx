@@ -514,7 +514,9 @@ export function EventsPanel({
             tabIndex={0}
             aria-label="Resize events panel (arrow keys)"
             aria-valuenow={floatSize.width}
-            aria-valuemin={FLOAT_MIN_WIDTH}
+            aria-valuemin={Math.min(FLOAT_MIN_WIDTH, floatSize.width)}
+            aria-valuemax={Math.max(floatSize.width, window.innerWidth)}
+            aria-valuetext={`${floatSize.width} by ${floatSize.height} pixels`}
             onMouseDown={startDrag('resize')}
             onPointerDown={capturePointer('resize')}
             onKeyDown={resizeFromKeyboard}
