@@ -178,15 +178,21 @@ export class EventBus {
       u32: ch.ring.u32.subarray(base.u32, base.u32 + ch.ring.U32_STRIDE),
       s: ch.ring.s.subarray(base.s, base.s + ch.ring.S_STRIDE),
     }
+    let packed = true
     try {
       pack(w)
     } catch {
-      // leave invalid if pack fails
+      packed = false
     }
     // Deterministic tick/frame (simple monotonic tick per channel for Phase 0)
     const tick = ++ch.ring.tick
     const frame = 0
     ch.ring.writeHeader(slot, id, seq, frame, tick)
+    if (!packed) {
+      // A failed pack leaves the slot invalid and is never fanned out.
+      ch.ring.valid[slot] = 0
+      return seq
+    }
 
     // Fan-out to subscribers registered for this (channel,id)
     const set = ch.subs.get(id)
