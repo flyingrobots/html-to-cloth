@@ -226,8 +226,9 @@ describe('Events panel (spec)', () => {
     const panel = await openFloating()
     const grip = screen.getByTestId('events-panel-resize-handle')
 
-    // Oracle: the panel's minimum floating size is 360 by 240.
-    for (let i = 0; i < 100; i++) {
+    // Oracle: the panel's minimum floating size is 360 by 240. From 620 by 460 in 16 px steps,
+    // 17 presses reach the minimum width and 14 the minimum height; 20 also presses at the limit.
+    for (let i = 0; i < 20; i++) {
       fireEvent.keyDown(grip, { key: 'ArrowLeft' })
       fireEvent.keyDown(grip, { key: 'ArrowUp' })
     }

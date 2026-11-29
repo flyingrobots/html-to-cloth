@@ -664,6 +664,31 @@ describe('ClothSceneController DOM integration', () => {
     webgl.dispose()
   })
 
+  it('drops a static body on resync once its element is outside the scene, and restores it when it returns', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    document.body.innerHTML = '<main class="demo"><textarea id="floor" class="rigid-static"></textarea></main>'
+    const floor = document.getElementById('floor') as HTMLElement
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const addedSinceClear = () => collisionMocks.addStaticBody.mock.calls.map((call) => (call[0] as HTMLElement).id)
+
+    collisionMocks.addStaticBody.mockClear()
+    collisionMocks.clear.mockClear()
+    floor.setAttribute('data-physics-ignore', '')
+    webgl.resyncStaticDomBodies()
+
+    // Every static body was dropped and the floor, now outside the scene, was not added back.
+    expect(collisionMocks.clear).toHaveBeenCalledTimes(1)
+    expect(addedSinceClear()).toEqual([])
+
+    floor.removeAttribute('data-physics-ignore')
+    webgl.resyncStaticDomBodies()
+
+    expect(addedSinceClear()).toEqual(['floor'])
+
+    webgl.dispose()
+  })
+
   it('does not run a rigid-body pick when the pointer is released over debug UI', async () => {
     // docs/adr/0001-debug-ui-is-outside-the-simulation.md
     const webgl = new ClothSceneController()
