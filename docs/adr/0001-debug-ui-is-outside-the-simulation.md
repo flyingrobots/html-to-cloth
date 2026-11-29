@@ -37,3 +37,4 @@ A different application, or this one after a change of UI library, changes `src/
 - A `ClothSceneController` or `PhysicsRegistry` built without a boundary uses the marker rule alone. Used that way, portals are part of the scene.
 - New debug UI that is rendered in the page itself must add `data-physics-ignore`, or it will take part in the scene. Nothing enforces this for a panel that forgets.
 - In this application, anything rendered in a Mantine portal is outside the scene, debug or not. Today only debug UI uses portals. A real page dialog that should respond to the scene's pointer would need the application's rule narrowed.
+- The scene reads the boundary when it reads the page: at `init`, on `PhysicsRegistry.discover`, on `resyncStaticDomBodies`, and on every pointer event. An element marked or unmarked later changes its pointer behaviour at once, but its body changes at the next discovery or resync. Nothing watches the page for the marker.
