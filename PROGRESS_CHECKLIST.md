@@ -1,7 +1,7 @@
 # Cloth Web Demo – Progress Checklist (Legacy)
 
 This document captured the original cloth demo checklist.  
-The canonical, up-to-date checklist for all work (cloth, engine, Newton) now lives in `ROADMAP.md`.
+It was superseded by `ROADMAP.md`, which was itself frozen on 2026-11-28. Tasks are now tracked only in GitHub Issues, in Taskalisk format (see `AGENTS.md`, section 3).
 
 Status:
 
@@ -12,5 +12,5 @@ Status:
 
 Going forward:
 
-- Update progress and add new tasks in `ROADMAP.md` only.
+- Do not add tasks here or in `ROADMAP.md`. Propose an issue instead, as `AGENTS.md` section 3 describes.
 - Treat this file as historical context for how the initial cloth demo was delivered.
