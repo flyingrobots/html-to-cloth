@@ -4,9 +4,11 @@ import type { EventBus, Channel, EventHeaderView, EventReader, BusStats } from '
 import type { EngineActions } from '../engine/debug/engineActions'
 import { EventIds } from '../engine/events/ids'
 
-/** Smallest floating panel that still shows its header controls and a few rows. */
+/** Smallest floating panel. At this size the controls scroll and the list keeps a few rows. */
 const FLOAT_MIN_WIDTH = 360
 const FLOAT_MIN_HEIGHT = 240
+/** Height the event list always keeps, however much room the controls would like. */
+const LIST_MIN_HEIGHT = 96
 /** Pixels one arrow-key press grows or shrinks the floating panel by. */
 const FLOAT_KEY_STEP = 16
 
@@ -286,6 +288,11 @@ export function EventsPanel({
 
   const panel = (
       <Paper withBorder radius="md" shadow="sm" data-testid="events-panel" data-physics-ignore style={panelStyle}>
+        {/* The controls wrap when the panel is narrow. They scroll before they take the list's room. */}
+        <div
+          data-testid="events-panel-controls"
+          style={{ flexShrink: 0, maxHeight: `calc(100% - ${LIST_MIN_HEIGHT}px)`, overflowY: 'auto' }}
+        >
         <Group p="sm" justify="space-between" wrap="wrap" gap="xs">
           <Group
             gap="xs"
@@ -344,6 +351,7 @@ export function EventsPanel({
             ))}
           </Group>
         </Group>
+        </div>
         <ScrollArea data-testid="events-panel-list" style={{ flexGrow: 1, flexBasis: 0, minHeight: 0 }} viewportRef={scrollerRef}>
           <Tabs value={activeTab} onChange={(v) => { const tab = EVENTS_TABS.find((t) => t === v); if (tab) setActiveTab(tab) }} keepMounted={false}>
             <Tabs.List>

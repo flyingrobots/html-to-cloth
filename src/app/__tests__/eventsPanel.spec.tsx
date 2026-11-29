@@ -75,6 +75,18 @@ describe('Events panel (spec)', () => {
     expect(parseFloat(panel.style.height)).toBe(before.height + 40)
   })
 
+  it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
+    await openFloating()
+
+    // jsdom does no layout, so this pins the rule that does the work: the controls may take at
+    // most the panel's height less 96 px, and scroll past that, which leaves the list 96 px.
+    const controls = screen.getByTestId('events-panel-controls')
+    expect(controls.style.maxHeight).toBe('calc(100% - 96px)')
+    expect(controls.style.overflowY).toBe('auto')
+    expect(controls.contains(screen.getByRole('button', { name: 'Float' }))).toBe(true)
+    expect(controls.contains(screen.getByTestId('events-panel-list'))).toBe(false)
+  })
+
   it('floating: the corner grip can be focused and resizes the panel from the keyboard', async () => {
     const panel = await openFloating()
     const before = { width: parseFloat(panel.style.width), height: parseFloat(panel.style.height) }
