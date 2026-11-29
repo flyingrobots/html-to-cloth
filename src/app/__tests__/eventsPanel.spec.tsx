@@ -75,6 +75,30 @@ describe('Events panel (spec)', () => {
     expect(parseFloat(panel.style.height)).toBe(before.height + 40)
   })
 
+  it('floating: a drag or resize captures the pointer, so its moves never reach the scene behind', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md: the scene ignores a pointer whose
+    // target is debug UI. Capture keeps the target on the handle while the pointer is outside it.
+    await openFloating()
+    const captured: Array<{ testId: string | undefined; pointerId: number }> = []
+    const original = Element.prototype.setPointerCapture
+    Element.prototype.setPointerCapture = function (this: Element, pointerId: number) {
+      captured.push({ testId: (this as HTMLElement).dataset.testid, pointerId })
+    }
+    try {
+      fireEvent.pointerDown(screen.getByTestId('events-panel-resize-handle'), { pointerId: 7, button: 0 })
+      fireEvent.pointerDown(screen.getByTestId('events-panel-drag-handle'), { pointerId: 8, button: 0 })
+      // Pressing a button in the header is not a drag, so it must not capture.
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Float' }), { pointerId: 9, button: 0 })
+    } finally {
+      Element.prototype.setPointerCapture = original
+    }
+
+    expect(captured).toEqual([
+      { testId: 'events-panel-resize-handle', pointerId: 7 },
+      { testId: 'events-panel-drag-handle', pointerId: 8 },
+    ])
+  })
+
   it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
     await openFloating()
 
