@@ -30,6 +30,19 @@ function fitFloatSize(size: FloatSize, pos: { x: number; y: number }): FloatSize
   }
 }
 
+/**
+ * Where a floating panel's top-left corner may be: no closer than the edge margin to the top and
+ * left, and far enough from the right and bottom that a minimum-size panel is still on screen.
+ */
+function fitFloatPos(pos: { x: number; y: number }): { x: number; y: number } {
+  const maxX = Math.max(FLOAT_EDGE_MARGIN, window.innerWidth - FLOAT_MIN_WIDTH - FLOAT_EDGE_MARGIN)
+  const maxY = Math.max(FLOAT_EDGE_MARGIN, window.innerHeight - FLOAT_MIN_HEIGHT - FLOAT_EDGE_MARGIN)
+  return {
+    x: Math.min(Math.max(pos.x, FLOAT_EDGE_MARGIN), maxX),
+    y: Math.min(Math.max(pos.y, FLOAT_EDGE_MARGIN), maxY),
+  }
+}
+
 const EVENTS_TABS = ['stream', 'latest', 'stats', 'hud'] as const
 type EventsTab = (typeof EVENTS_TABS)[number]
 
@@ -227,7 +240,9 @@ export function EventsPanel({
       const dx = e.clientX - drag.startX
       const dy = e.clientY - drag.startY
       if (drag.kind === 'move') {
-        setFloatPos({ x: Math.max(FLOAT_EDGE_MARGIN, drag.startPos.x + dx), y: Math.max(FLOAT_EDGE_MARGIN, drag.startPos.y + dy) })
+        const pos = fitFloatPos({ x: drag.startPos.x + dx, y: drag.startPos.y + dy })
+        setFloatPos(pos)
+        setFloatSize((size) => fitFloatSize(size, pos))
       } else if (drag.kind === 'resize') {
         setFloatSize(fitFloatSize({ width: drag.startW + dx, height: drag.startH + dy }, drag.startPos))
       }
@@ -246,10 +261,15 @@ export function EventsPanel({
     }
   }, [open])
 
-  // A floating panel is refitted when the window shrinks, so its grip cannot be left off screen.
+  // A floating panel is refitted when the window shrinks, so it cannot be left off screen.
   useEffect(() => {
     if (!open || dock !== 'float') return
-    const onResize = () => setFloatSize((size) => fitFloatSize(size, floatPos))
+    const onResize = () => {
+      // Position first: a panel left beyond the new edge comes back in, then its size is fitted.
+      const pos = fitFloatPos(floatPos)
+      setFloatPos(pos)
+      setFloatSize((size) => fitFloatSize(size, pos))
+    }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [open, dock, floatPos])
@@ -298,10 +318,9 @@ export function EventsPanel({
     const step = steps[event.key]
     if (!step) return
     event.preventDefault()
-    setFloatPos((pos) => ({
-      x: Math.max(FLOAT_EDGE_MARGIN, pos.x + step.dx),
-      y: Math.max(FLOAT_EDGE_MARGIN, pos.y + step.dy),
-    }))
+    const pos = fitFloatPos({ x: floatPos.x + step.dx, y: floatPos.y + step.dy })
+    setFloatPos(pos)
+    setFloatSize((size) => fitFloatSize(size, pos))
   }
 
   /**
@@ -361,7 +380,7 @@ export function EventsPanel({
             <Group gap={4} wrap="nowrap">
               <Button size="xs" variant={dock === 'left' ? 'filled' : 'light'} onClick={() => setDock('left')}>Dock L</Button>
               <Button size="xs" variant={dock === 'right' ? 'filled' : 'light'} onClick={() => setDock('right')}>Dock R</Button>
-              <Button size="xs" variant={dock === 'float' ? 'filled' : 'light'} onClick={() => { setDock('float'); setFloatSize((size) => fitFloatSize(size, floatPos)) }}>Float</Button>
+              <Button size="xs" variant={dock === 'float' ? 'filled' : 'light'} onClick={() => { const pos = fitFloatPos(floatPos); setDock('float'); setFloatPos(pos); setFloatSize((size) => fitFloatSize(size, pos)) }}>Float</Button>
             </Group>
             {floating ? (
               <Text

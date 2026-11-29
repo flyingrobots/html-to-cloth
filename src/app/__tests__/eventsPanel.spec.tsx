@@ -110,14 +110,54 @@ describe('Events panel (spec)', () => {
     try {
       const panel = await openFloating()
 
-      // Oracle: the panel sits 24 px from the left and keeps 8 px clear on the right: 390 - 24 - 8.
-      expect(parseFloat(panel.style.width)).toBe(358)
+      // Oracle: the 360 px minimum fits with 8 px clear on the right once the panel's corner moves
+      // in from 24 to 390 - 360 - 8.
+      expect(parseFloat(panel.style.left)).toBe(22)
+      expect(parseFloat(panel.style.width)).toBe(360)
       // The default height of 460 fits in 700, so it is kept.
       expect(parseFloat(panel.style.height)).toBe(460)
     } finally {
       window.innerWidth = original.width
       window.innerHeight = original.height
     }
+  })
+
+  it('floating: brings the panel back into view when the window shrinks past where it was put', async () => {
+    const original = { width: window.innerWidth, height: window.innerHeight }
+    const panel = await openFloating()
+    // Put the panel well to the right and down: from 24, 24 to 524, 224.
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 700, clientY: 300 })
+    fireEvent.mouseUp(window)
+    try {
+      window.innerWidth = 500
+      window.innerHeight = 400
+      fireEvent(window, new Event('resize'))
+
+      // Oracle: the panel keeps its 360 by 240 minimum on screen with 8 px clear on each side,
+      // so its corner moves in to 500 - 360 - 8 and 400 - 240 - 8.
+      expect(parseFloat(panel.style.left)).toBe(132)
+      expect(parseFloat(panel.style.top)).toBe(152)
+      expect(parseFloat(panel.style.width)).toBe(360)
+      expect(parseFloat(panel.style.height)).toBe(240)
+    } finally {
+      window.innerWidth = original.width
+      window.innerHeight = original.height
+    }
+  })
+
+  it('floating: the panel cannot be moved off the right or bottom of the viewport', async () => {
+    const panel = await openFloating()
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 9000, clientY: 9000 })
+    fireEvent.mouseUp(window)
+
+    // Oracle: as above, the minimum panel stays on screen with 8 px clear.
+    expect(parseFloat(panel.style.left)).toBe(window.innerWidth - 360 - 8)
+    expect(parseFloat(panel.style.top)).toBe(window.innerHeight - 240 - 8)
+    expect(parseFloat(panel.style.width)).toBe(360)
+    expect(parseFloat(panel.style.height)).toBe(240)
   })
 
   it('floating: a resize drag cannot push the panel past the edge of the viewport', async () => {
