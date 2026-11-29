@@ -471,7 +471,7 @@ export class ClothSceneController {
   private ccdOverlay: import('../engine/ccd/CcdProbeOverlaySystem').CcdProbeOverlaySystem | null = null
   private ccdProbe: { shape: import('../engine/ccd/sweep').OBB; velocity: import('../engine/ccd/sweep').Vec2 } | null = null
   private ccdWall: import('../engine/ccd/sweep').AABB | null = null
-  private ccdOnCollision: ((payload: { id: string; obstacle: any; t: number; normal: { x: number; y: number } }) => void) | null = null
+  private ccdOnCollision: ((payload: { id: string; obstacle: import('../engine/ccd/engineStepper').Shape; t: number; normal: { x: number; y: number } }) => void) | null = null
   private elementIds = new Map<HTMLElement, string>()
   private onResize = () => this.handleResize()
   private onScroll = () => {
@@ -585,8 +585,8 @@ export class ClothSceneController {
     this.updateOverlayDebug()
 
     window.addEventListener('resize', this.onResize, { passive: true })
-    if (typeof window !== 'undefined' && (window as any).visualViewport) {
-      (window as any).visualViewport.addEventListener('resize', this.onResize, { passive: true })
+    if (typeof window !== 'undefined' && window.visualViewport) {
+      window.visualViewport.addEventListener('resize', this.onResize, { passive: true })
     }
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('pointermove', this.onPointerMove, { passive: true })
@@ -624,8 +624,8 @@ export class ClothSceneController {
     // Pointer helper removed; overlay system manages gizmos.
 
     window.removeEventListener('resize', this.onResize)
-    if (typeof window !== 'undefined' && (window as any).visualViewport) {
-      (window as any).visualViewport.removeEventListener('resize', this.onResize)
+    if (typeof window !== 'undefined' && window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', this.onResize)
     }
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('pointermove', this.onPointerMove)
@@ -993,7 +993,7 @@ export class ClothSceneController {
     // Rigid lane before simulation
     try {
       this.engine.addSystem(this.physicsSystem, { id: 'physics-core', priority: 101 })
-    } catch {}
+    } catch { /* non-fatal: ignore and continue */ }
     this.engine.addSystem(this.wireframeOverlaySystem, {
       id: 'wireframe-overlay',
       priority: 7,
@@ -1005,7 +1005,7 @@ export class ClothSceneController {
       bus: this.eventBusSystem.getBus(),
       overlay: this.overlayState!,
       logSink: (batch) => {
-        try { (window as any).__eventLog?.push?.(...batch) } catch {}
+        try { window.__eventLog?.push?.(...batch) } catch { /* non-fatal: ignore and continue */ }
       },
     })
     this.engine.addSystem(this.eventOverlayAdapter, { id: 'event-overlay-adapter', priority: 9, allowWhilePaused: true })
@@ -1015,14 +1015,14 @@ export class ClothSceneController {
     try {
       this.engine.addSystem(perfRigid, { id: 'perf-emitter-rigid', priority: 998, allowWhilePaused: true })
       this.engine.addSystem(perfCloth, { id: 'perf-emitter-cloth', priority: 997, allowWhilePaused: true })
-    } catch {}
+    } catch { /* non-fatal: ignore and continue */ }
     // Bus metrics overlay bars
     this.busMetricsOverlay = new BusMetricsOverlaySystem({ view: this.domToWebGL, bus: this.eventBusSystem.getBus() })
-    try { this.engine.addSystem(this.busMetricsOverlay, { id: 'bus-metrics-overlay', priority: 6, allowWhilePaused: true }) } catch {}
+    try { this.engine.addSystem(this.busMetricsOverlay, { id: 'bus-metrics-overlay', priority: 6, allowWhilePaused: true }) } catch { /* non-fatal: ignore and continue */ }
 
     // Wake markers debug system: bridge Wake events to overlay markers.
     // Skip in test environments if desired to keep jsdom lean.
-    const mode = (import.meta as any)?.env?.MODE
+    const mode = import.meta.env.MODE
     if (mode !== 'test') {
       this.wakeMarkerSystem = new WakeMarkerSystem({
         bus: this.eventBusSystem.getBus(),
@@ -1035,7 +1035,7 @@ export class ClothSceneController {
       })
       try {
         this.engine.addSystem(this.wakeMarkerSystem, { id: 'wake-markers', priority: 8, allowWhilePaused: true })
-      } catch {}
+      } catch { /* non-fatal: ignore and continue */ }
     }
 
     // CCD demo: overlay + stepper (feature-flagged)
@@ -1059,7 +1059,7 @@ export class ClothSceneController {
       onCollision: (payload) => {
         // Notify UI listener
         if (this.ccdOnCollision) {
-          try { this.ccdOnCollision(payload) } catch {}
+          try { this.ccdOnCollision(payload) } catch { /* non-fatal: ignore and continue */ }
         }
         // Publish to event bus for panels/overlays
         const bus = this.eventBusSystem?.getBus()
@@ -1071,7 +1071,7 @@ export class ClothSceneController {
               w.f32[1] = payload.normal?.x ?? 0
               w.f32[2] = payload.normal?.y ?? 0
             })
-          } catch {}
+          } catch { /* non-fatal: ignore and continue */ }
         }
       }
     })
@@ -1143,7 +1143,7 @@ export class ClothSceneController {
     for (const obj of this.sandboxObjects.values()) {
       try {
         this.domToWebGL?.removeMesh(obj)
-      } catch {}
+      } catch { /* non-fatal: ignore and continue */ }
     }
     this.sandboxObjects.clear()
   }
@@ -1186,7 +1186,7 @@ export class ClothSceneController {
   }
 
   /** Registers a collision listener for CCD probe hits (used by Debug UI to show toasts). */
-  setCcdCollisionListener(listener: ((payload: { id: string; obstacle: any; t: number; normal: { x: number; y: number } }) => void) | null) {
+  setCcdCollisionListener(listener: ((payload: { id: string; obstacle: import('../engine/ccd/engineStepper').Shape; t: number; normal: { x: number; y: number } }) => void) | null) {
     this.ccdOnCollision = listener
   }
 
@@ -1314,34 +1314,30 @@ export class ClothSceneController {
             (r.max.y - r.min.y) > 0.001
         ))
     if (allAabbsReady) {
-      try { (window as any).__aabbReady?.() } catch {}
+      try { window.__aabbReady?.() } catch { /* non-fatal: ignore and continue */ }
     }
     // Rigid bodies (for debug markers)
-    if (this.physicsSystem && typeof (this.physicsSystem as any).debugGetRigidBodies === 'function') {
-      this.overlayState.rigidBodies = (this.physicsSystem as any).debugGetRigidBodies()
-    } else {
-      this.overlayState.rigidBodies = []
-    }
+    this.overlayState.rigidBodies = this.physicsSystem?.debugGetRigidBodies?.() ?? []
     // Simulation snapshot (sleeping/awake)
     try {
       const snapshot = this.simulationSystem.getSnapshot()
       this.overlayState.simSnapshot = this.isSimSnapshot(snapshot) ? snapshot : undefined
       if (this.overlayState.simSnapshot) {
-        try { (window as any).__overlayReady?.() } catch {}
+        try { window.__overlayReady?.() } catch { /* non-fatal: ignore and continue */ }
         if ((this.overlayState.simSnapshot.bodies?.length ?? 0) > 0) {
-          try { (window as any).__simReady?.() } catch {}
+          try { window.__simReady?.() } catch { /* non-fatal: ignore and continue */ }
           const bus = this.eventBusSystem?.getBus()
           if (bus) {
             try {
               bus.publish('frameEnd', EventIds.SimSnapshotReady, (w) => {
                 w.i32[0] = this.overlayState?.simSnapshot?.bodies?.length ?? 0
               })
-            } catch {}
+            } catch { /* non-fatal: ignore and continue */ }
           }
         }
       }
       if ((this.overlayState.rigidBodies?.length ?? 0) > 0) {
-        try { (window as any).__simReady?.() } catch {}
+        try { window.__simReady?.() } catch { /* non-fatal: ignore and continue */ }
         const bus = this.eventBusSystem?.getBus()
         if (bus) {
           try {
@@ -1349,7 +1345,7 @@ export class ClothSceneController {
               w.i32[0] = this.overlayState?.rigidBodies?.length ?? 0
             })
             bus.publish('immediate', EventIds.EventLogFlush, () => {})
-          } catch {}
+          } catch { /* non-fatal: ignore and continue */ }
         }
       }
     } catch (error) {

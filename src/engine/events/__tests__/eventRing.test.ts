@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { EventBus, type Channel } from '../bus'
+import { EventBus } from '../bus'
 
 // Phase 0 spec tests — failing until bus core is implemented
 
@@ -19,7 +19,7 @@ describe('EventBus: Rings & Tombstones', () => {
     // Subscribe a reader and verify both are delivered
     const cur = bus.subscribe('S', [{ channel: 'frameBegin', ids: [id] }])
     const delivered: number[] = []
-    cur.read('frameBegin', (h, r) => {
+    cur.read('frameBegin', (h) => {
       delivered.push(h.seq)
       expect(h.valid).toBe(true)
     })
@@ -29,7 +29,7 @@ describe('EventBus: Rings & Tombstones', () => {
     bus.invalidate('frameBegin', seq1)
     const seq2 = bus.publish('frameBegin', id, (w) => { w.f32[0] = 7.89 })
     const delivered2: number[] = []
-    cur.read('frameBegin', (h, r) => { delivered2.push(h.seq) })
+    cur.read('frameBegin', (h) => { delivered2.push(h.seq) })
     expect(delivered2).toEqual([seq2])
   })
 })

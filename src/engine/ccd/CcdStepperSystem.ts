@@ -56,8 +56,12 @@ export class CcdStepperSystem implements EngineSystem {
       }
       const out = advanceWithCCD(b.shape, b.velocity, dt, obstacles, { epsilon: this.state.epsilon })
       b.setCenter(out.center.x, out.center.y)
-      if (out.collided && this.onCollision && typeof out.t === 'number' && out.normal) {
-        try { this.onCollision({ id: b.id, obstacle: (out as any).obstacle, t: out.t!, normal: out.normal! }) } catch {}
+      if (out.collided && this.onCollision) {
+        try {
+          this.onCollision({ id: b.id, obstacle: out.obstacle, t: out.t, normal: out.normal })
+        } catch {
+          // A throwing listener (UI/telemetry) must not stop the physics step.
+        }
       }
     }
   }

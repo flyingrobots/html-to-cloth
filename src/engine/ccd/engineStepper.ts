@@ -13,7 +13,7 @@ export function advanceWithCCD(
   // Try each obstacle and pick the earliest hit in [0,1]
   let best: { t: number; normal: Vec2; obstacle: Shape } | null = null
   for (const B of obstacles) {
-    const res = sweepTOI(A, v, B as any, dt)
+    const res = sweepTOI(A, v, B, dt)
     if (!res.hit) continue
     if (best === null || res.t < best.t) best = { t: res.t, normal: res.normal, obstacle: B }
   }

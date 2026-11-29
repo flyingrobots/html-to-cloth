@@ -638,7 +638,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
   const realTimeRef = useRef(true)
   const [debugOpen, setDebugOpen] = useState(() => {
     const fromLS = lsGetBoolean('debugOpen', false)
-    const isTest = (import.meta as any)?.env?.MODE === 'test'
+    const isTest = import.meta.env.MODE === 'test'
     return fromLS || !!isTest
   })
   const [wireframe, setWireframe] = useState(() => lsGetBoolean('wireframe', false))
@@ -723,7 +723,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
       })
     }
     resetOverlayReady()
-    ;(window as any).__overlayReady = () => {
+    window.__overlayReady = () => {
       if (overlayReadyResolveRef.current) {
         overlayReadyResolveRef.current()
         overlayReadyResolveRef.current = null
@@ -736,7 +736,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
       })
     }
     resetAabbReady()
-    ;(window as any).__aabbReady = () => {
+    window.__aabbReady = () => {
       if (aabbReadyResolveRef.current) {
         aabbReadyResolveRef.current()
         aabbReadyResolveRef.current = null
@@ -749,7 +749,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
       })
     }
     resetSimReady()
-    ;(window as any).__simReady = () => {
+    window.__simReady = () => {
       if (simReadyResolveRef.current) {
         simReadyResolveRef.current()
         simReadyResolveRef.current = null
@@ -757,8 +757,8 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
       }
     }
     const getHudSnapshot = () => {
-      const vv = (window as any).visualViewport
-      const aabb = (window as any).__playwrightHarness?.overlay?.aabbs?.[0] ?? null
+      const vv = window.visualViewport
+      const aabb = window.__playwrightHarness?.overlay?.aabbs?.[0] ?? null
       const el = document.querySelector('.rigid-static') as HTMLElement | null
       const rect = el?.getBoundingClientRect()
       return {
@@ -771,8 +771,8 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
         aabb,
       }
     }
-    ;(window as any).__eventLog = []
-    ;(window as any).__playwrightHarness = {
+    window.__eventLog = []
+    window.__playwrightHarness = {
       controller: null,
       overlay: null,
       actions: null,
@@ -813,7 +813,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
       const mql = window.matchMedia('(prefers-reduced-motion: reduce)')
       if (mql.matches) {
         // In reduced-motion environments (including some headless runs), expose a resolved sandbox helper and bail early.
-        const harness = (window as any).__playwrightHarness
+        const harness = window.__playwrightHarness
         if (harness) {
           harness.readyResolved = true
           harness.ready = Promise.resolve()
@@ -848,7 +848,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
           setCcdEnabled: (enabled) => controller.setCcdEnabled(enabled),
           setCcdProbeSpeed: (speed) => controller.setCcdProbeSpeed(speed),
           configureCcd: (opts) => controller.configureCcd(opts),
-          addRigidBody: (body) => controller.getPhysicsSystem()?.addRigidBody(body as any),
+          addRigidBody: (body) => controller.getPhysicsSystem()?.addRigidBody(body),
         })
         actionsRef.current = actions
         actionsRef.current.setCameraTargetZoom(cameraZoom)
@@ -903,9 +903,9 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
           waitForSimReady: async () => {
             if (simReadyPromiseRef.current) await simReadyPromiseRef.current
           },
-          eventLog: () => (window as any).__eventLog ?? [],
+          eventLog: () => window.__eventLog ?? [],
         }
-        ;(window as any).__playwrightHarness = harnessPayload
+        window.__playwrightHarness = harnessPayload
         readyResolveRef.current?.()
 
         // Drain any queued scene requests from early loadScene calls.
@@ -933,7 +933,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
 
     const handler = (event: KeyboardEvent) => {
       const key = event.key
-      const code = (event as any).code as string | undefined
+      const code = event.code
       const isBackquote =
         key === '`' ||
         key === '~' ||
@@ -1138,7 +1138,9 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
       lsSetBoolean('savedToastShown', true)
       try {
         notifications.show({ position: 'top-right', title: 'Settings saved', message: 'Your debug settings now persist across reloads', withBorder: true, autoClose: 2500 })
-      } catch {}
+      } catch {
+        // The toast is a courtesy; settings are already saved.
+      }
     }
   }, [
     wireframe, realTime, gravity, impulseMultiplier, tessellationSegments,
@@ -1236,7 +1238,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
             mass: 1,
             restitution: 0.2,
             friction: 0.6,
-          } as any)
+          })
         }}
           onSelectScene={handleSelectScene}
         />
@@ -1372,7 +1374,7 @@ function Demo({ mode, initialSceneId }: { mode: DemoMode; initialSceneId?: Sandb
             velocity: { x: 0.2, y: 0 },
             restitution: 0.2,
             friction: 0.3,
-          } as any)
+          })
           notifications.show({ position: 'top-right', title: 'Rigid spawned', message: `id=${id}`, withBorder: true, autoClose: 1800 })
         }}
       />
