@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../../App'
 
@@ -158,6 +158,96 @@ describe('Events panel (spec)', () => {
     expect(parseFloat(panel.style.top)).toBe(window.innerHeight - 240 - 8)
     expect(parseFloat(panel.style.width)).toBe(360)
     expect(parseFloat(panel.style.height)).toBe(240)
+  })
+
+  it('floating: reopening the panel fits it to a window that shrank while it was closed', async () => {
+    const original = { width: window.innerWidth, height: window.innerHeight }
+    const panel = await openFloating()
+    const user = userEvent.setup()
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 700, clientY: 300 })
+    fireEvent.mouseUp(window)
+    expect(parseFloat(panel.style.left)).toBe(524)
+    try {
+      // Close, shrink the window with nothing listening, and reopen.
+      await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+      window.innerWidth = 500
+      window.innerHeight = 400
+      fireEvent(window, new Event('resize'))
+      await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+
+      const reopened = screen.getByTestId('events-panel')
+      // Oracle: the 360 by 240 minimum on screen with 8 px clear: 500 - 360 - 8 and 400 - 240 - 8.
+      expect(parseFloat(reopened.style.left)).toBe(132)
+      expect(parseFloat(reopened.style.top)).toBe(152)
+    } finally {
+      window.innerWidth = original.width
+      window.innerHeight = original.height
+    }
+  })
+
+  it('floating: two arrow keys handled before a re-render both take effect', async () => {
+    const panel = await openFloating()
+    const before = { left: parseFloat(panel.style.left), top: parseFloat(panel.style.top) }
+    const handle = screen.getByTestId('events-panel-move-handle')
+
+    // One act: React does not re-render between the two key events.
+    act(() => {
+      fireEvent.keyDown(handle, { key: 'ArrowRight' })
+      fireEvent.keyDown(handle, { key: 'ArrowDown' })
+    })
+
+    expect(parseFloat(panel.style.left)).toBe(before.left + 16)
+    expect(parseFloat(panel.style.top)).toBe(before.top + 16)
+  })
+
+  it('floating: a window shrink in the middle of a resize drag ends the drag and keeps the panel usable', async () => {
+    const original = { width: window.innerWidth, height: window.innerHeight }
+    const panel = await openFloating()
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 700, clientY: 300 })
+    fireEvent.mouseUp(window)
+    try {
+      fireEvent.mouseDown(screen.getByTestId('events-panel-resize-handle'), { clientX: 800, clientY: 500 })
+      window.innerWidth = 500
+      window.innerHeight = 400
+      fireEvent(window, new Event('resize'))
+      fireEvent.mouseMove(window, { clientX: 790, clientY: 490 })
+
+      // Oracle: the shrink leaves a minimum-size panel on screen, and the drag that began in the
+      // old window does not go on resizing it.
+      expect(parseFloat(panel.style.width)).toBe(360)
+      expect(parseFloat(panel.style.height)).toBe(240)
+    } finally {
+      fireEvent.mouseUp(window)
+      window.innerWidth = original.width
+      window.innerHeight = original.height
+    }
+  })
+
+  it('floating: fits a viewport smaller than the minimum panel', async () => {
+    const original = { width: window.innerWidth, height: window.innerHeight }
+    window.innerWidth = 300
+    window.innerHeight = 200
+    try {
+      const panel = await openFloating()
+
+      // Oracle: 8 px clear on every side of a 300 by 200 viewport.
+      expect(parseFloat(panel.style.left)).toBe(8)
+      expect(parseFloat(panel.style.top)).toBe(8)
+      expect(parseFloat(panel.style.width)).toBe(284)
+      expect(parseFloat(panel.style.height)).toBe(184)
+    } finally {
+      window.innerWidth = original.width
+      window.innerHeight = original.height
+    }
+  })
+
+  it('floating: the resize grip reports the largest width the panel can reach where it is', async () => {
+    await openFloating()
+
+    // Oracle: from left 24 with 8 px clear on the right: the viewport width less 32.
+    expect(screen.getByTestId('events-panel-resize-handle').getAttribute('aria-valuemax')).toBe(String(window.innerWidth - 32))
   })
 
   it('floating: a resize drag cannot push the panel past the edge of the viewport', async () => {
