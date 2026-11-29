@@ -21,7 +21,7 @@ describe('RigidStaticSystem impulses (static-first)', () => {
 
     // Drain one collision
     let collisions = 0
-    cur.read('fixedEnd', (h, r) => {
+    cur.read('fixedEnd', (h) => {
       expect(h.id >>> 0).toBe(EventIds.CollisionV2)
       collisions++
     })

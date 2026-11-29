@@ -12,6 +12,8 @@ import {
   type RigidScenarioId,
 } from '../engine/scenarios/physicsScenarios'
 import type { SimBody, SimSleepConfig } from '../lib/simWorld'
+import type { ClothSceneController } from '../lib/clothSceneController'
+import type { EngineActions } from '../engine/debug/engineActions'
 
 export type SandboxSceneId =
   | 'cloth-c1-settling'
@@ -23,8 +25,8 @@ export type SandboxSceneId =
   | 'rigid-thin-wall-ccd'
 
 export type SandboxSceneDeps = {
-  controller: any | null
-  actions: any | null
+  controller: ClothSceneController | null
+  actions: EngineActions | null
 }
 
 /** Linen tone for scenario cloth; folds are shaded on top of it per vertex. */

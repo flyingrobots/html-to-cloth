@@ -44,8 +44,6 @@ export type MutableCameraSnapshot = {
   targetZoom: number
 }
 
-export type CameraSnapshot = Readonly<MutableCameraSnapshot>
-
 /**
  * Maximum delta time (in seconds) integrated per step to avoid overshooting.
  *

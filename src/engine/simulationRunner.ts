@@ -10,8 +10,6 @@ const MAX_SUBSTEPS = 16
 export type SimulationRunnerOptions = {
   /** Preconfigured engine instance. A fresh {@link EngineWorld} is created when omitted. */
   engine?: EngineWorld
-  /** Allows injecting a custom fixed-step loop implementation (primarily for tests). */
-  loop?: FixedStepLoop
   /** Step size used when calling {@link stepOnce}. Defaults to 1 / 60 seconds. */
   fixedDelta?: number
   /** Maximum number of sub steps consumed per update when the accumulator grows large. */
@@ -39,13 +37,11 @@ export class SimulationRunner {
         this.substeps = initial
       }
     }
-    this.loop =
-      options.loop ??
-      new FixedStepLoop({
-        fixedDelta: this.fixedDelta,
-        maxSubSteps: this.substeps,
-        step: (dt) => this.executeStep(dt),
-      })
+    this.loop = new FixedStepLoop({
+      fixedDelta: this.fixedDelta,
+      maxSubSteps: this.substeps,
+      step: (dt) => this.executeStep(dt),
+    })
   }
 
   /**

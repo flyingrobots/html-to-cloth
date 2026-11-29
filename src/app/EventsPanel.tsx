@@ -8,6 +8,9 @@ import { EventIds } from '../engine/events/ids'
 const FLOAT_MIN_WIDTH = 360
 const FLOAT_MIN_HEIGHT = 240
 
+const EVENTS_TABS = ['stream', 'latest', 'stats', 'hud'] as const
+type EventsTab = (typeof EVENTS_TABS)[number]
+
 export function EventsPanel({
   open,
   onOpenChange,
@@ -29,7 +32,7 @@ export function EventsPanel({
   const [stats, setStats] = useState<BusStats | null>(null)
   const [paused, setPaused] = useState(() => realTime === false)
   const [autoScroll, setAutoScroll] = useState(true)
-  const [activeTab, setActiveTab] = useState<'stream' | 'latest' | 'stats'>('stream')
+  const [activeTab, setActiveTab] = useState<EventsTab>('stream')
   const [panelHeight, setPanelHeight] = useState(45)
   const [dock, setDock] = useState<'left' | 'right' | 'float'>('right')
   const [floatPos, setFloatPos] = useState<{ x: number; y: number }>({ x: 24, y: 24 })
@@ -85,15 +88,14 @@ export function EventsPanel({
       const cur = cursorRef.current
       if (!cur) return
       if (!paused) {
-        let received = 0
         if (enabledChannels.frameBegin && enabledTypes.PointerMove) {
-          received += cur.read('frameBegin', (h: EventHeaderView, r: EventReader) => {
+          cur.read('frameBegin', (h: EventHeaderView, r: EventReader) => {
             const x = r.f32[0]; const y = r.f32[1]
             pushRow(h, 'frameBegin', 'PointerMove', `x=${x.toFixed(3)} y=${y.toFixed(3)}`)
           }, 128)
         }
         if (enabledChannels.fixedEnd) {
-          received += cur.read('fixedEnd', (h: EventHeaderView, r: EventReader) => {
+          cur.read('fixedEnd', (h: EventHeaderView, r: EventReader) => {
             const id = h.id >>> 0
             if (id === EventIds.CollisionV2 && enabledTypes.Collision) {
               const a = r.u32[0] >>> 0
@@ -112,7 +114,7 @@ export function EventsPanel({
           }, 128)
         }
         if (enabledChannels.frameEnd) {
-          received += cur.read('frameEnd', (h: EventHeaderView, r: EventReader) => {
+          cur.read('frameEnd', (h: EventHeaderView, r: EventReader) => {
             // Distinguish by header id (Phase 0 stores numeric ids in header)
             const id = h.id >>> 0
             if (id === EventIds.PerfRow && enabledTypes.PerfRow) {
@@ -159,7 +161,7 @@ export function EventsPanel({
     rafRef.current = window.requestAnimationFrame(read)
     const statsTimer = window.setInterval(() => {
       if (paused) return
-      try { setStats(bus.stats()) } catch {}
+      try { setStats(bus.stats()) } catch { /* stats are advisory; retry on the next tick */ }
     }, 300)
     return () => {
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current)
@@ -173,8 +175,8 @@ export function EventsPanel({
   useEffect(() => {
     if (!open) return
     const id = window.setInterval(() => {
-      const vv = (window as any).visualViewport
-      const aabb = (window as any).__playwrightHarness?.overlay?.aabbs?.[0] ?? null
+      const vv = window.visualViewport
+      const aabb = window.__playwrightHarness?.overlay?.aabbs?.[0] ?? null
       const el = document.querySelector('.rigid-static') as HTMLElement | null
       const rect = el?.getBoundingClientRect?.()
       setHud({
@@ -324,7 +326,7 @@ export function EventsPanel({
           </Group>
         </Group>
         <ScrollArea data-testid="events-panel-list" style={{ flexGrow: 1, flexBasis: 0, minHeight: 0 }} viewportRef={scrollerRef}>
-          <Tabs value={activeTab} onChange={(v) => setActiveTab(v as any)} keepMounted={false}>
+          <Tabs value={activeTab} onChange={(v) => { const tab = EVENTS_TABS.find((t) => t === v); if (tab) setActiveTab(tab) }} keepMounted={false}>
             <Tabs.List>
             <Tabs.Tab value="stream">Stream</Tabs.Tab>
             <Tabs.Tab value="latest">Latest</Tabs.Tab>

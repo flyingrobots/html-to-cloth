@@ -20,11 +20,11 @@ export class EventBusSystem implements EngineSystem<EngineWorld> {
     return this.bus
   }
 
-  fixedUpdate(_dt: number) {
+  fixedUpdate() {
     // Phase 0: no-op. Tick/seq set by publish; frameIndex advanced on frameUpdate.
   }
 
-  frameUpdate(_dt: number) {
+  frameUpdate() {
     this.frameIndex++
   }
 }

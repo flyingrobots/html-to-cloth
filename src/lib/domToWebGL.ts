@@ -23,8 +23,6 @@ export type DOMMeshRecord = {
   worldBody: WorldBody
 }
 
-export type DOMToWebGLOptions = {}
-
 export class DOMToWebGL {
   public scene: THREE.Scene
   public camera: THREE.OrthographicCamera
@@ -38,21 +36,20 @@ export class DOMToWebGL {
   private viewportWidth: number
   private viewportHeight: number
 
-  constructor(container: HTMLElement, _options: DOMToWebGLOptions = {}) {
+  constructor(container: HTMLElement) {
     this.container = container
     this.scene = new THREE.Scene()
     this.camera = new THREE.OrthographicCamera()
-    const mode = (import.meta as any)?.env?.MODE
+    const mode = import.meta.env.MODE
     if (mode === 'test') {
       const canvas = document.createElement('canvas')
       const fakeRenderer: Partial<THREE.WebGLRenderer> = {
-        domElement: canvas as any,
+        domElement: canvas,
         setPixelRatio: () => {},
         setSize: () => {},
         render: () => {},
         dispose: () => {},
       }
-      ;(fakeRenderer.domElement as any).style = {} as any
       this.renderer = fakeRenderer as THREE.WebGLRenderer
     } else {
       this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
@@ -64,7 +61,7 @@ export class DOMToWebGL {
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.setSize(this.viewportWidth, this.viewportHeight)
-    const style = (this.renderer.domElement as any).style ?? ((this.renderer.domElement as any).style = {})
+    const style = this.renderer.domElement.style
     style.position = 'absolute'
     style.top = '0'
     style.left = '0'
