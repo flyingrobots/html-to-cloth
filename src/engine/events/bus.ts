@@ -354,50 +354,56 @@ export class EventBus {
 
   // Register wants (deduplicated per (channel,id))
   private registerWants(sid: string, wants: Wants[]) {
-    // Deduplicate by (channel,id)
-    const seen = new Set<string>()
+    const isResub = this.subscribeEpoch.has(sid)
     const epochs = this.subscribeEpoch.get(sid) ?? {
       frameBegin: 0,
       fixedEnd: 0,
       frameEnd: 0,
       immediate: 0,
     }
+    // Ids asked for per channel; the Set deduplicates repeated (channel,id) pairs.
+    const wanted = new Map<Channel, Set<EventId>>()
     for (const w of wants) {
+      let ids = wanted.get(w.channel)
+      if (!ids) {
+        ids = new Set<EventId>()
+        wanted.set(w.channel, ids)
+      }
       for (const id of w.ids) {
-        const key = `${w.channel}:${id}`
-        if (seen.has(key)) continue
-        seen.add(key)
         let set = this.channels[w.channel].subs.get(id)
         if (!set) {
           set = new Set<SubscriberId>()
           this.channels[w.channel].subs.set(id, set)
         }
         set.add(sid)
+        ids.add(id >>> 0)
+      }
+    }
 
-        // Backfill from epoch to head so new subscribers can read past events (first subscription only)
-        const ch = this.channels[w.channel]
-        const isResub = this.subscribeEpoch.has(sid)
-        const baseline = isResub ? ch.ring.seqHead : epochs[w.channel]
-        const startSeq = Math.max(baseline + 1, ch.ring.seqHead - ch.ring.cap + 1, 1)
-        const endSeq = ch.ring.seqHead
-        const mb = this.mailboxes.get(sid)?.[w.channel]
-        if (mb && endSeq >= startSeq) {
-          for (let seq = startSeq; seq <= endSeq; seq++) {
-            const slot = seq & ch.ring.mask
-            if (ch.ring.seqHi[slot] !== seq) continue // stale
-            if (ch.ring.id[slot] !== (id >>> 0)) continue
-            if (!mb.push(seq)) {
-              // drop oldest then push newest to keep mailbox recent
-              mb.head = (mb.head + 1) & mb.mask
-              if (mb.len > 0) mb.len--
-              mb.push(seq)
-              this.metricsState.drops.mailbox[sid] = (this.metricsState.drops.mailbox[sid] ?? 0) + 1
-            }
+    for (const [channel, ids] of wanted) {
+      // Backfill from epoch to head so new subscribers can read past events (first subscription only).
+      // One pass per channel, in seq order, so every wanted id is backfilled in publish order.
+      const ch = this.channels[channel]
+      const baseline = isResub ? ch.ring.seqHead : epochs[channel]
+      const startSeq = Math.max(baseline + 1, ch.ring.seqHead - ch.ring.cap + 1, 1)
+      const endSeq = ch.ring.seqHead
+      const mb = this.mailboxes.get(sid)?.[channel]
+      if (mb && endSeq >= startSeq) {
+        for (let seq = startSeq; seq <= endSeq; seq++) {
+          const slot = seq & ch.ring.mask
+          if (ch.ring.seqHi[slot] !== seq) continue // stale
+          if (!ids.has(ch.ring.id[slot])) continue
+          if (!mb.push(seq)) {
+            // drop oldest then push newest to keep mailbox recent
+            mb.head = (mb.head + 1) & mb.mask
+            if (mb.len > 0) mb.len--
+            mb.push(seq)
+            this.metricsState.drops.mailbox[sid] = (this.metricsState.drops.mailbox[sid] ?? 0) + 1
           }
         }
-        // Update epoch to current head for this channel
-        epochs[w.channel] = ch.ring.seqHead
       }
+      // Update epoch to current head for this channel
+      epochs[channel] = ch.ring.seqHead
     }
     this.subscribeEpoch.set(sid, epochs)
   }
