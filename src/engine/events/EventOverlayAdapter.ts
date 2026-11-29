@@ -3,7 +3,10 @@ import type { EventBus } from './bus'
 import { EventIds } from './ids'
 import type { DebugOverlayState } from '../render/DebugOverlayState'
 
-type LogSink = (batch: Array<{ ch: string; id: number; payload: any; ts: number }>) => void
+/** One buffered bus event as handed to the log sink (and to `window.__eventLog` in the app). */
+export type EventLogEntry = { ch: string; id: number; payload: unknown; ts: number }
+
+type LogSink = (batch: EventLogEntry[]) => void
 
 /**
  * Reads pointer move events from the bus and mirrors them into DebugOverlayState.
@@ -17,7 +20,7 @@ export class EventOverlayAdapter implements EngineSystem {
   private readonly bus: EventBus
   private readonly overlay: DebugOverlayState
   private cursor: import('./bus').EventCursor
-  private buffer: Array<{ ch: string; id: number; payload: any; ts: number }> = []
+  private buffer: EventLogEntry[] = []
   private logSink?: LogSink
   private lastFlush = 0
 
@@ -46,7 +49,7 @@ export class EventOverlayAdapter implements EngineSystem {
 
     this.cursor.read('frameEnd', (h, r) => {
       // capture small payloads where possible
-      let payload: any = null
+      let payload: unknown = null
       if (h.id === EventIds.PerfRow) {
         payload = { ms: r.f32[0] }
       } else if (h.id === EventIds.CollisionV2) {
@@ -60,7 +63,7 @@ export class EventOverlayAdapter implements EngineSystem {
     })
 
     // Flush on explicit request
-    this.cursor.read('immediate', (h, _r) => {
+    this.cursor.read('immediate', (h) => {
       if (h.id === EventIds.EventLogFlush) this.flush()
     })
 
@@ -70,7 +73,7 @@ export class EventOverlayAdapter implements EngineSystem {
     }
   }
 
-  private maybeBuffer(ch: string, id: number, payload: any, ts: number) {
+  private maybeBuffer(ch: string, id: number, payload: unknown, ts: number) {
     this.buffer.push({ ch, id, payload, ts })
   }
 
@@ -81,7 +84,7 @@ export class EventOverlayAdapter implements EngineSystem {
       this.buffer.push({ ch: 'snapshot', id: EventIds.SimSnapshotReady, payload: snapshot, ts: performance.now() })
     }
     if (this.logSink) {
-      try { this.logSink(this.buffer.slice()) } catch {}
+      try { this.logSink(this.buffer.slice()) } catch { /* a failing log sink must not block the flush */ }
     }
     this.buffer.length = 0
     this.lastFlush = performance.now()
@@ -89,7 +92,7 @@ export class EventOverlayAdapter implements EngineSystem {
 
   private captureSnapshot() {
     try {
-      const vv = (typeof window !== 'undefined' && (window as any).visualViewport) || null
+      const vv = (typeof window !== 'undefined' && window.visualViewport) || null
       const vvSnap = vv
         ? { w: vv.width ?? 0, h: vv.height ?? 0, x: vv.offsetLeft ?? 0, y: vv.offsetTop ?? 0 }
         : null

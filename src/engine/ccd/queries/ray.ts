@@ -5,10 +5,10 @@ export type RayHit = { hit: false } | { hit: true; tEnter: number; tExit: number
 export function rayAabbSlabs(origin: Vec2, dir: Vec2, min: Vec2, max: Vec2): RayHit {
   const invX = 1 / (dir.x === 0 ? 1e-12 : dir.x)
   const invY = 1 / (dir.y === 0 ? 1e-12 : dir.y)
-  let t1 = (min.x - origin.x) * invX
-  let t2 = (max.x - origin.x) * invX
-  let t3 = (min.y - origin.y) * invY
-  let t4 = (max.y - origin.y) * invY
+  const t1 = (min.x - origin.x) * invX
+  const t2 = (max.x - origin.x) * invX
+  const t3 = (min.y - origin.y) * invY
+  const t4 = (max.y - origin.y) * invY
   const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4))
   const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4))
   if (tmax < 0 || tmin > tmax) return { hit: false }

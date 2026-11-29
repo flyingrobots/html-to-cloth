@@ -27,4 +27,15 @@ describe('Events panel (spec)', () => {
     await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
     expect(screen.queryByText('Events')).toBeNull()
   })
+
+  it('shows the HUD readout when the HUD tab is selected', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+    expect(screen.queryByText('visualViewport')).toBeNull()
+
+    await user.click(await screen.findByRole('tab', { name: 'HUD' }))
+
+    expect(await screen.findByText('visualViewport')).toBeTruthy()
+  })
 })
