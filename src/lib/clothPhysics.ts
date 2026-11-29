@@ -188,6 +188,55 @@ export class ClothPhysics {
     })
   }
 
+  /** Pins or frees one particle. A freed particle starts from rest. */
+  setPinned(index: number, pinned: boolean) {
+    const particle = this.particles[index]
+    if (!particle) return
+    particle.pinned = pinned
+    particle.previous.copy(particle.position)
+    this.wake()
+  }
+
+  /**
+   * Moves a pinned particle to a model-space position. The free fabric follows through its
+   * constraints, which is how a cloth is carried: move what it hangs from. Ignored for a particle
+   * that is not pinned.
+   */
+  movePin(index: number, x: number, y: number, z = 0) {
+    const particle = this.particles[index]
+    if (!particle || !particle.pinned) return
+    if (particle.position.x === x && particle.position.y === y && particle.position.z === z) return
+    particle.position.set(x, y, z)
+    particle.previous.set(x, y, z)
+    this.wake()
+  }
+
+  /**
+   * Moves every free particle by an offset and keeps its velocity. This is a jolt to whatever the
+   * cloth hangs from, seen from the support's frame: the pins stay put and the fabric lags behind.
+   */
+  displaceFree(dx: number, dy: number, dz = 0) {
+    if (dx === 0 && dy === 0 && dz === 0) return
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dz)) return
+    for (const particle of this.particles) {
+      if (particle.pinned) continue
+      particle.position.x += dx
+      particle.position.y += dy
+      particle.position.z += dz
+      particle.previous.x += dx
+      particle.previous.y += dy
+      particle.previous.z += dz
+    }
+    this.wake()
+  }
+
+  /** How many particles are pinned. */
+  getPinnedCount() {
+    let count = 0
+    for (const particle of this.particles) if (particle.pinned) count++
+    return count
+  }
+
   /** Indices of the two top corners, left then right. */
   getTopCornerIndices(): [number, number] {
     const row = this.topRow()

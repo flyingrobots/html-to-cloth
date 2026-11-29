@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:laundry": "tsc -b && vite build --config vite.laundry.config.ts && node scripts/inline-single-file.mjs dist-laundry laundry.html pass-the-laundry.html",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",
+    "test:laundry": "npm run build:laundry && playwright test --config playwright.laundry.config.ts",
     "docs:api": "typedoc"
   },
   "dependencies": {

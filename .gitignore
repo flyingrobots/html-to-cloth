@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-laundry
 dist-ssr
 *.local
 
@@ -23,3 +24,4 @@ dist-ssr
 *.sln
 *.sw?
 .obsidian/
+test-results/laundry

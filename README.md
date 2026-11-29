@@ -50,6 +50,53 @@ Key entry points:
 - App UI tests (`src/app/__tests__/debugActions.test.tsx`) assert that the debug palette routes actions into the engine (real-time, substeps, camera zoom, gravity, iterations).
 - Render-while-paused integration (`src/engine/render/__tests__/pausedRenderIntegration.test.ts`) verifies the render system still runs during `engine.frame(dt)` when real-time is disabled.
 
+## Pass the Laundry: the offline single-file demo
+
+A guestbook with no server. Each signature is an HTML card that becomes cloth and hangs on a washing line, and the guestbook travels inside the file: "Pass it on" saves a copy of the page with your card in it, and you send that copy to someone.
+
+![Five cards on a washing line as cloth: one hangs by a single peg, and the newest signed card is on the right](docs/images/pass-the-laundry.png)
+
+Build it:
+
+```bash
+npm run build:laundry
+```
+
+```text
+dist-laundry/pass-the-laundry.html: 700 KiB, 1 script and 1 stylesheet inlined
+```
+
+Open `dist-laundry/pass-the-laundry.html` by double-clicking it. It needs no server and makes no network request.
+
+What you can do on the page:
+
+- **Sign.** Type a name and one line, then press "Hang it up". The form you typed in turns into a card, becomes cloth and is carried up to the line.
+- **Shake the window.** Drag the browser window around the screen. The pegs move with the page and the fabric lags behind.
+- **Unclip a peg.** Click a peg and the card hangs by one corner. Click the other and it falls into the grass at the bottom of the page. "Peg everything back up" restores the line.
+- **Pass it on.** Saves `pass-the-laundry-<n>.html`, a copy that contains every signature so far. The file you have open does not change.
+
+How it works:
+
+- The signatures are a JSON block in the page (`<script id="laundry-data">`). The built file keeps its own source text as it loads, and "Pass it on" writes that text out again with the block replaced (`src/laundry/guestbook.ts`).
+- Text from the file is treated as untrusted: it is validated on load, shown only as text, and written back with every `<` escaped.
+- The cloth is the engine's own `ClothPhysics` and `DOMToWebGL`, driven by `src/laundry/scene.ts`. The page is plain TypeScript and CSS, without React or Mantine, which keeps the file small.
+- With "reduce motion" set in the operating system, the cards stay as HTML until you ask for cloth.
+
+Check it:
+
+```bash
+npm run test:laundry
+```
+
+This builds the file and runs `qa-portable/pass-the-laundry.e2e.spec.ts`, which opens it from `file://` with all network access refused. Set `CHROME_BIN` to a Chrome or Chromium executable if Playwright's own browser is not installed.
+
+Known limits:
+
+- Checked in Chromium only. Firefox and Safari have not been tried from `file://`.
+- A phone has no window to drag, so the shake does not apply there.
+- Cards do not collide with each other; a falling card passes through the ones below it.
+- An HTML file is a program. Open a copy only from someone you trust, as with any HTML attachment.
+
 ## UI Library
 
 The app uses Mantine (no Tailwind, no shadcn/ui). We avoid custom CSS entirely and compose the debug UI purely from Mantine components and props. Global styles come from `@mantine/core/styles.css` imported in `src/main.tsx`.

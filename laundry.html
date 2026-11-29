@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pass the Laundry</title>
+    <!-- The guestbook. "Pass it on" saves a copy of this file with this block rewritten. -->
+    <script type="application/json" id="laundry-data">{"version":1,"copies":0,"entries":[]}</script>
+  </head>
+  <body>
+    <main id="page">
+      <header class="masthead">
+        <h1>Pass the Laundry</h1>
+        <p id="tally" class="masthead__tally"></p>
+        <p class="masthead__how">
+          A guestbook with no server. Sign a card, hang it on the line, save a copy and send it to one person.
+        </p>
+      </header>
+
+      <section id="yard" class="yard" aria-label="The washing line">
+        <svg id="ropes" class="yard__ropes" aria-hidden="true"></svg>
+        <div class="yard__pole yard__pole--left" aria-hidden="true"></div>
+        <div class="yard__pole yard__pole--right" aria-hidden="true"></div>
+        <div id="cards"></div>
+        <div id="pegs"></div>
+      </section>
+
+      <section id="sign" class="sign" aria-label="Sign the guestbook">
+        <form id="sign-card" class="card card--form" autocomplete="off" novalidate>
+          <input id="sign-name" name="name" class="card__input card__input--name" maxlength="24" placeholder="Your name" aria-label="Your name" />
+          <input id="sign-note" name="note" class="card__input" maxlength="80" placeholder="One line for the next person" aria-label="One line for the next person" />
+          <p id="sign-error" class="card__error" role="alert" hidden>Write your name first.</p>
+          <button type="submit" class="button">Hang it up</button>
+        </form>
+        <div id="pass" class="pass" hidden>
+          <p class="pass__lead">Your card is on the line.</p>
+          <button id="pass-button" type="button" class="button button--big">Pass it on</button>
+          <p id="pass-note" class="pass__note">
+            Saves a copy of this file with your card in it. Send that copy to one person.
+          </p>
+        </div>
+        <p id="status" class="sign__status" role="status"></p>
+      </section>
+
+      <section class="ledger" aria-label="Everyone who has signed">
+        <h2>Everyone who has signed</h2>
+        <p id="ledger-empty">Nobody yet.</p>
+        <ol id="ledger-list"></ol>
+        <p class="ledger__actions">
+          <button id="rehang" type="button" class="button button--quiet">Peg everything back up</button>
+        </p>
+      </section>
+
+      <footer id="grass" class="grass">
+        <div class="basket" aria-hidden="true"><span id="basket-count"></span></div>
+        <p class="grass__small">One file. No server, no network. Everything you see is in it.</p>
+      </footer>
+    </main>
+    <noscript>This page needs JavaScript to hang the laundry.</noscript>
+    <script type="module" src="/src/laundry/main.ts"></script>
+  </body>
+</html>
