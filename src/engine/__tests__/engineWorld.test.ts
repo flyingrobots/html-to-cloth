@@ -86,3 +86,35 @@ describe('EngineWorld', () => {
     expect(onDetach).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('EngineWorld removal during an update', () => {
+  it('does not run fixedUpdate on a system that an earlier system removed in the same step', () => {
+    const world = new EngineWorld()
+    const victim = createSystem('victim')
+    const remover = createSystem('remover', {
+      fixedUpdate: () => world.removeSystemInstance(victim),
+    })
+    world.addSystem(remover, { priority: 10 })
+    world.addSystem(victim, { priority: 0 })
+
+    world.step(0.016)
+
+    expect(victim.fixedUpdate).not.toHaveBeenCalled()
+  })
+
+  it('does not run frameUpdate on a system that an earlier system removed in the same frame', () => {
+    const world = new EngineWorld()
+    const victimFrame = vi.fn()
+    const victim: EngineSystem = { id: 'victim', frameUpdate: victimFrame }
+    const remover: EngineSystem = {
+      id: 'remover',
+      frameUpdate: () => world.removeSystemInstance(victim),
+    }
+    world.addSystem(remover, { priority: 10 })
+    world.addSystem(victim, { priority: 0 })
+
+    world.frame(0.016)
+
+    expect(victimFrame).not.toHaveBeenCalled()
+  })
+})

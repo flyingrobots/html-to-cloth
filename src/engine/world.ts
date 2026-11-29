@@ -66,19 +66,17 @@ export class EngineWorld {
   step(dt: number) {
     const paused = this.paused
     const snapshot = this.systems.slice()
-    const current = new Set(this.systems)
     for (const entry of snapshot) {
       if (paused && !entry.allowWhilePaused) continue
-      if (!current.has(entry)) continue
+      if (!this.systems.includes(entry)) continue
       entry.system.fixedUpdate?.(dt)
     }
   }
 
   frame(dt: number) {
     const snapshot = this.systems.slice()
-    const current = new Set(this.systems)
     for (const entry of snapshot) {
-      if (!current.has(entry)) continue
+      if (!this.systems.includes(entry)) continue
       if (this.paused && !entry.allowWhilePaused) continue
       entry.system.frameUpdate?.(dt)
     }
