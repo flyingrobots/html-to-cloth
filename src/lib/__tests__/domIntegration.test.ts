@@ -799,6 +799,30 @@ describe('ClothSceneController DOM integration', () => {
     webgl.dispose()
   })
 
+  it('returns the pointer gizmo to the default radius on the next frame after its cloth falls offscreen', async () => {
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const state = webgl.getOverlayState()!
+    const button = document.getElementById('cta') as HTMLElement
+    button.dataset.clothImpulseRadius = '0.05'
+    button.dispatchEvent(new MouseEvent('click'))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 210, clientY: 160 }))
+    expect(state.pointerRadius).toBeCloseTo(0.05, 6)
+
+    // The cloth falls offscreen and stops being active; the pointer does not move again.
+    const adapter = getSimulationSystem().addBody.mock.calls[0][0]
+    clothMocks.instances[0].isOffscreen = vi.fn().mockReturnValue(true)
+    adapter.update(0.016)
+    // Run the next animation frame the controller scheduled.
+    const nextFrame = rafSpy.mock.calls.at(-1)![0]
+    nextFrame(0)
+
+    // Oracle: with no active cloth the default radius applies, 0.12 m.
+    expect(state.pointerRadius).toBeCloseTo(0.12, 6)
+
+    webgl.dispose()
+  })
+
   it('updates overlay pointer state on pointer move and resets on leave', async () => {
     const webgl = new ClothSceneController()
     await webgl.init()

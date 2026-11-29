@@ -866,6 +866,8 @@ export class ClothSceneController {
     const delta = Math.min(this.clock.getDelta(), 0.05)
 
     this.simulationRunner.update(delta)
+    // The step may have changed which cloth is active or nearest; keep the pointer gizmo in step.
+    this.syncPointerGizmoRadius()
     // Always render a frame; paused engines will skip systems that disallow paused via EngineWorld.frame.
     const frameDt = this.engine.isPaused() ? 0 : delta
     this.simulationRunner.getEngine().frame(frameDt)
