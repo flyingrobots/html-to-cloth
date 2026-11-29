@@ -149,19 +149,90 @@ test('drops a card into the grass when both of its pegs are unclipped', async ({
   expect((await cloths(page)).filter((cloth) => cloth.held.left && cloth.held.right).map((cloth) => cloth.id)).toEqual(['h0', 'h2'])
 })
 
-test('swings the hanging fabric when the window is jolted, and leaves the pegs where they were', async ({ page }) => {
+const jolt = (page: Page, dx: number, dy: number) =>
+  page.evaluate(
+    ([x, y]) => (window as unknown as { __laundry: { jolt: (dx: number, dy: number) => void } }).__laundry.jolt(x, y),
+    [dx, dy]
+  )
+
+/**
+ * Centre of a peg in page pixels. Page, not viewport: Playwright may scroll while it waits for a
+ * swaying peg to hold still enough to click.
+ */
+const pegCentre = (page: Page, card: string, side: 'left' | 'right') =>
+  page.evaluate(
+    ([id, which]) => {
+      const box = document.querySelector(`.peg[data-card="${id}"][data-side="${which}"]`)!.getBoundingClientRect()
+      return { x: box.left + window.scrollX + box.width / 2, y: box.top + window.scrollY + box.height / 2 }
+    },
+    [card, side]
+  )
+
+/** Reads a value several times over a few seconds and returns its lowest and highest readings. */
+async function range(page: Page, read: () => Promise<number>, samples = 20, gapMs = 80) {
+  const values: number[] = []
+  for (let i = 0; i < samples; i++) {
+    values.push(await read())
+    await page.waitForTimeout(gapMs)
+  }
+  return { low: Math.min(...values), high: Math.max(...values) }
+}
+
+test('swings the fabric and the rope when the window is jolted, and both come back', async ({ page }) => {
   await openFromDisk(page, builtFile)
-  const before = (await cloths(page))[0]
-  const pegBefore = await page.locator('.peg').first().boundingBox()
+  await page.waitForTimeout(1500)
+  const clothBefore = (await cloths(page))[1].centre.x
+  const pegBefore = (await pegCentre(page, 'h1', 'left')).x
 
-  await page.evaluate(() => (window as unknown as { __laundry: { jolt: (dx: number, dy: number) => void } }).__laundry.jolt(-0.4, 0))
-  await page.waitForTimeout(60)
-  const during = (await cloths(page))[0]
+  await jolt(page, -0.4, 0)
+  // 0.4 m is about 100 px to the left. The fabric goes most of that way; the rope, tied at both ends, less.
+  const cloth = await range(page, async () => (await cloths(page))[1].centre.x, 8, 40)
+  expect(cloth.low).toBeLessThan(clothBefore - 30)
 
-  // 0.4 m is about 100 px; the fabric goes most of that way, held back at its two pegged corners.
-  expect(during.centre.x).toBeLessThan(before.centre.x - 30)
-  expect(await page.locator('.peg').first().boundingBox()).toEqual(pegBefore)
-  await expect.poll(async () => Math.abs((await cloths(page))[0].centre.x - before.centre.x), { timeout: 15_000 }).toBeLessThan(12)
+  await jolt(page, -0.4, 0)
+  const peg = await range(page, async () => (await pegCentre(page, 'h1', 'left')).x, 8, 40)
+  expect(peg.low).toBeLessThan(pegBefore - 4)
+
+  await expect.poll(async () => Math.abs((await cloths(page))[1].centre.x - clothBefore), { timeout: 20_000 }).toBeLessThan(15)
+  await expect.poll(async () => Math.abs((await pegCentre(page, 'h1', 'left')).x - pegBefore), { timeout: 20_000 }).toBeLessThan(6)
+})
+
+test('keeps each peg on the rope while the line moves', async ({ page }) => {
+  await openFromDisk(page, builtFile)
+  await jolt(page, 0.3, 0.1)
+
+  for (let sample = 0; sample < 6; sample++) {
+    await page.waitForTimeout(120)
+    // Read both in one call: they are moving, and two calls would see two different moments.
+    const { rope, peg } = await page.evaluate(() => {
+      const hook = (window as unknown as { __laundry: { ropes: () => Array<Array<{ x: number; y: number }>> } }).__laundry
+      const box = document.querySelector('.peg[data-card="h1"][data-side="left"]')!.getBoundingClientRect()
+      return {
+        rope: hook.ropes()[0],
+        peg: { x: box.left + window.scrollX + box.width / 2, y: box.top + window.scrollY + box.height / 2 },
+      }
+    })
+    // The peg's centre is drawn 5 px above the point it grips. Find the rope's height at the peg's x.
+    const after = rope.findIndex((point) => point.x >= peg.x)
+    const [a, b] = [rope[Math.max(0, after - 1)], rope[after]]
+    const ropeY = a.y + ((b.y - a.y) * (peg.x - a.x)) / Math.max(1e-6, b.x - a.x)
+    // The peg is placed once per drawn frame and the rope can step again before the next one.
+    expect(Math.abs(peg.y + 5 - ropeY)).toBeLessThan(8)
+  }
+})
+
+test('lets the rope rise where a card is unclipped from it', async ({ page }) => {
+  await openFromDisk(page, builtFile)
+  await page.waitForTimeout(2500)
+  const loaded = await range(page, async () => (await pegCentre(page, 'h1', 'left')).y)
+
+  await page.locator('.peg[data-card="h1"][data-side="left"]').click()
+  await page.locator('.peg[data-card="h1"][data-side="right"]').click()
+  await page.waitForTimeout(2500)
+  const bare = await range(page, async () => (await pegCentre(page, 'h1', 'left')).y)
+
+  // Smaller y is higher on the page.
+  expect(bare.high).toBeLessThan(loaded.low - 4)
 })
 
 test('pegs everything back up on request', async ({ page }) => {

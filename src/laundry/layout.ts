@@ -8,25 +8,14 @@ export type YardShape = {
   gap: number
   /** Space kept clear at each end of a rope, where the poles are. */
   margin: number
-  /** Height of each rope's ends, measured down from the top of the yard. */
-  ropeTops: readonly number[]
-  /** How far the middle of a rope hangs below its ends. */
-  sag: number
+  /** How many ropes there are. */
+  ropes: number
 }
 
 export type Slot = {
   rope: number
-  /** Centre of the card. */
+  /** Centre of the card, measured along the yard. How high it hangs is up to the rope. */
   x: number
-  /** Where the rope is at `x`: the card's top edge hangs here. */
-  y: number
-}
-
-/** Height of a sagging rope at `x`, measured down from its ends. A parabola is close enough. */
-export function ropeDrop(x: number, width: number, sag: number): number {
-  if (width <= 0) return 0
-  const t = Math.min(1, Math.max(0, x / width))
-  return sag * 4 * t * (1 - t)
 }
 
 /** Every place a card can hang, rope by rope, left to right. Each rope always offers one place. */
@@ -36,12 +25,9 @@ export function layoutSlots(yard: YardShape): Slot[] {
   const spacing = perRope > 1 ? Math.max(yard.cardWidth, (usable - yard.cardWidth) / (perRope - 1)) : 0
   const first = yard.width / 2 - (spacing * (perRope - 1)) / 2
   const slots: Slot[] = []
-  yard.ropeTops.forEach((top, rope) => {
-    for (let i = 0; i < perRope; i++) {
-      const x = first + spacing * i
-      slots.push({ rope, x, y: top + ropeDrop(x, yard.width, yard.sag) })
-    }
-  })
+  for (let rope = 0; rope < yard.ropes; rope++) {
+    for (let i = 0; i < perRope; i++) slots.push({ rope, x: first + spacing * i })
+  }
   return slots
 }
 

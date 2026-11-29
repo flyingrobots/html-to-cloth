@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { chooseHanging, layoutSlots, ropeDrop, type YardShape } from '../layout'
+import { chooseHanging, layoutSlots, type YardShape } from '../layout'
 
 const yard = (overrides: Partial<YardShape> = {}): YardShape => ({
   width: 1000,
   cardWidth: 200,
   gap: 20,
   margin: 50,
-  ropeTops: [100, 400],
-  sag: 30,
+  ropes: 2,
   ...overrides,
 })
 
@@ -38,20 +37,6 @@ describe('where cards hang', () => {
     const slots = layoutSlots(yard({ width: 150 }))
     expect(slots).toHaveLength(2)
     expect(slots[0].x).toBe(75)
-  })
-
-  it('hangs each card where its rope is, lower toward the middle', () => {
-    const row = layoutSlots(yard()).filter((slot) => slot.rope === 0)
-    expect(row[0].y).toBeCloseTo(100 + ropeDrop(row[0].x, 1000, 30), 10)
-    expect(row[1].y).toBeGreaterThan(row[0].y)
-  })
-
-  it('drops a rope by nothing at its ends and by the sag in the middle', () => {
-    expect(ropeDrop(0, 1000, 30)).toBe(0)
-    expect(ropeDrop(1000, 1000, 30)).toBe(0)
-    expect(ropeDrop(500, 1000, 30)).toBe(30)
-    expect(ropeDrop(-50, 1000, 30)).toBe(0)
-    expect(ropeDrop(10, 0, 30)).toBe(0)
   })
 })
 

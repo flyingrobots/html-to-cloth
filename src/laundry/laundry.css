@@ -40,7 +40,7 @@ body {
 .masthead__tally { margin: 8px 0 4px; font-size: 18px; font-weight: 600; }
 .masthead__how { margin: 0 auto; max-width: 46ch; color: var(--ink-soft); }
 
-.yard { position: relative; height: 560px; margin-top: 8px; }
+.yard { position: relative; height: 600px; margin-top: 8px; }
 .yard__ropes { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .yard__ropes path { fill: none; stroke: var(--rope); stroke-width: 3; stroke-linecap: round; }
 .yard__pole {

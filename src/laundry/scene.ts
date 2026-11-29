@@ -9,6 +9,9 @@ export type PagePoint = { x: number; y: number }
 
 export type Side = 'left' | 'right'
 
+/** Where a pin should be right now. Asked every step, so a pin can follow something that moves. */
+export type Anchor = () => PagePoint
+
 /** Fabric tuning; the same values the main demo uses, minus its wall behind the cloth. */
 const FABRIC = {
   damping: 0.992,
@@ -36,8 +39,10 @@ type Pin = {
   held: boolean
   /** Where the pin is now, in world metres. */
   at: THREE.Vector2
-  /** Where the pin is heading, in world metres. */
-  target: THREE.Vector2
+  /** Where the pin belongs. */
+  anchor: Anchor
+  /** True once the pin has caught up with its anchor; from then on it moves with it exactly. */
+  attached: boolean
 }
 
 type Hung = {
@@ -63,6 +68,8 @@ export type ClothReport = {
 export type LaundrySceneOptions = {
   /** Uniform random numbers in [0, 1) for the gusts. */
   random: () => number
+  /** Called at the start of every fixed step, before the pins are moved to their anchors. */
+  beforeStep?: (seconds: number) => void
 }
 
 /**
@@ -72,6 +79,7 @@ export type LaundrySceneOptions = {
 export class LaundryScene {
   private readonly view: DOMToWebGL
   private readonly random: () => number
+  private readonly beforeStep: ((seconds: number) => void) | null
   private readonly hung = new Map<string, Hung>()
   private viewport: { width: number; height: number }
   private floorPageY = Number.POSITIVE_INFINITY
@@ -82,6 +90,7 @@ export class LaundryScene {
   constructor(container: HTMLElement, options: LaundrySceneOptions) {
     this.view = new DOMToWebGL(container)
     this.random = options.random
+    this.beforeStep = options.beforeStep ?? null
     this.viewport = this.view.getViewportPixels()
   }
 
@@ -111,10 +120,10 @@ export class LaundryScene {
 
   /**
    * Captures `element` where it stands and hangs the copy by its top corners. The pins then travel
-   * to `pins`, carrying the fabric with them. Resolves once the cloth exists; `whenArrived` reports
-   * the end of the journey.
+   * to their anchors, carrying the fabric with them, and follow the anchors from then on. Resolves
+   * once the cloth exists; `whenArrived` reports the end of the journey.
    */
-  async hang(id: string, element: HTMLElement, pins: Record<Side, PagePoint>): Promise<void> {
+  async hang(id: string, element: HTMLElement, pins: Record<Side, Anchor>): Promise<void> {
     const texture = await this.view.captureElement(element)
     this.remove(id)
     const record = this.view.createMesh(element, texture, FABRIC.segments)
@@ -140,14 +149,15 @@ export class LaundryScene {
 
     const [leftIndex, rightIndex] = cloth.getTopCornerIndices()
     const positions = cloth.getVertexPositions()
-    const makePin = (index: number, target: PagePoint): Pin => {
+    const makePin = (index: number, anchor: Anchor): Pin => {
       cloth.setPinned(index, true)
       const corner = positions[index]
       return {
         index,
         held: true,
         at: new THREE.Vector2(corner.x + record.mesh.position.x, corner.y + record.mesh.position.y),
-        target: this.pageToWorld(target),
+        anchor,
+        attached: false,
       }
     }
     const item: Hung = {
@@ -170,15 +180,6 @@ export class LaundryScene {
     return new Promise((resolve) => {
       item.arrived = resolve
     })
-  }
-
-  /** Sends the pins of `id` somewhere new; the fabric follows. */
-  retarget(id: string, pins: Record<Side, PagePoint>) {
-    const item = this.hung.get(id)
-    if (!item) return
-    item.pins.left.target.copy(this.pageToWorld(pins.left))
-    item.pins.right.target.copy(this.pageToWorld(pins.right))
-    item.cloth.wake()
   }
 
   /** Lets go of one pin. With both gone the cloth falls to the floor. */
@@ -248,8 +249,6 @@ export class LaundryScene {
       for (const pin of [item.pins.left, item.pins.right]) {
         pin.at.x += dx
         pin.at.y += dy
-        pin.target.x += dx
-        pin.target.y += dy
       }
     }
   }
@@ -286,6 +285,14 @@ export class LaundryScene {
     })
   }
 
+  /** Centre of one cloth on the page, or null when it is not in the scene. */
+  centreOf(id: string): PagePoint | null {
+    const item = this.hung.get(id)
+    if (!item) return null
+    const sphere = item.cloth.getBoundingSphere()
+    return this.worldToPage(sphere.center.x + item.record.mesh.position.x, sphere.center.y + item.record.mesh.position.y)
+  }
+
   dispose() {
     this.clear()
     this.view.detach()
@@ -293,6 +300,7 @@ export class LaundryScene {
   }
 
   private step(dt: number) {
+    this.beforeStep?.(dt)
     const floorWorldY = this.pageToWorld({ x: 0, y: this.floorPageY }).y
     for (const item of this.hung.values()) {
       const origin = item.record.mesh.position
@@ -322,17 +330,24 @@ export class LaundryScene {
     }
   }
 
-  /** Moves a pin toward its target: quickly while far away, easing in as it nears. */
+  /** Moves a pin toward its anchor, quickly while far away and easing in, then keeps it there. */
   private glide(pin: Pin, dt: number) {
-    const distance = pin.at.distanceTo(pin.target)
-    if (distance === 0) return
-    const speed = Math.max(0.6, distance * 4)
-    const travel = speed * dt
-    if (travel >= distance) pin.at.copy(pin.target)
-    else pin.at.lerp(pin.target, travel / distance)
+    const target = this.pageToWorld(pin.anchor())
+    if (pin.attached) {
+      pin.at.copy(target)
+      return
+    }
+    const distance = pin.at.distanceTo(target)
+    const travel = Math.max(0.6, distance * 4) * dt
+    if (travel >= distance) {
+      pin.at.copy(target)
+      pin.attached = true
+    } else {
+      pin.at.lerp(target, travel / distance)
+    }
   }
 
   private hasArrived(item: Hung) {
-    return [item.pins.left, item.pins.right].every((pin) => !pin.held || pin.at.distanceTo(pin.target) === 0)
+    return [item.pins.left, item.pins.right].every((pin) => !pin.held || pin.attached)
   }
 }

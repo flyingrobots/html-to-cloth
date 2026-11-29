@@ -8,8 +8,9 @@ import {
   type Entry,
   type Guestbook,
 } from './guestbook'
-import { chooseHanging, layoutSlots, ropeDrop, type Slot, type YardShape } from './layout'
-import { LaundryScene, type ClothReport, type PagePoint, type Side } from './scene'
+import { chooseHanging, layoutSlots, type Slot, type YardShape } from './layout'
+import { Rope, type Point } from './rope'
+import { LaundryScene, type Anchor, type ClothReport, type Side } from './scene'
 import { WindowMotion } from './windowMotion'
 import { PX_PER_METER } from '../lib/units'
 
@@ -18,7 +19,13 @@ declare global {
     /** The file's own source, kept by an inline script in the built single file. */
     __LAUNDRY_SOURCE__?: unknown
     /** For the end-to-end check: what the cloth is doing, and a way to shake it without a real window drag. */
-    __laundry?: { cloths: () => ClothReport[]; jolt: (dx: number, dy: number) => void; ready: () => boolean }
+    __laundry?: {
+      cloths: () => ClothReport[]
+      /** Each rope's nodes, in page pixels. */
+      ropes: () => Point[][]
+      jolt: (dx: number, dy: number) => void
+      ready: () => boolean
+    }
   }
 }
 
@@ -33,8 +40,14 @@ const HOUSE_CARDS: readonly HouseCard[] = [
 const CARD_WIDTH = 220
 /** The pegs grip a little inside the corners, so the top edge hangs slack between them. */
 const PEG_SPREAD = 0.9
+/** Height of each rope's ends, measured down from the top of the yard. */
 const ROPE_TOPS = [60, 310] as const
-const ROPE_SAG = 26
+/** Rope length over the distance between the poles: a little spare, so it sags. */
+const ROPE_SLACK = 1.001
+/** What one peg's share of a card weighs, in rope-node masses. */
+const PEG_WEIGHT = 4
+/** How much of a swinging card's sideways pull reaches the rope. */
+const TUG = 0.5
 
 function element<T extends HTMLElement>(id: string, kind: new () => T): T {
   const found = document.getElementById(id)
@@ -43,7 +56,7 @@ function element<T extends HTMLElement>(id: string, kind: new () => T): T {
 }
 
 const yard = element('yard', HTMLElement)
-const ropes = document.getElementById('ropes')
+const ropesSvg = document.getElementById('ropes')
 const cardsLayer = element('cards', HTMLDivElement)
 const pegsLayer = element('pegs', HTMLDivElement)
 const form = element('sign-card', HTMLFormElement)
@@ -68,7 +81,13 @@ let scene: LaundryScene | null = null
 let generation = 0
 let slotCount = 0
 let ready = false
-const placed = new Map<string, { card: HTMLElement; slot: Slot }>()
+/** A card's place on the line. The object is shared with the card's anchors, so moving the slot moves the pins. */
+type Place = { card: HTMLElement; slot: Slot }
+const placed = new Map<string, Place>()
+type Peg = { button: HTMLButtonElement; id: string; side: Side; place: Place }
+let pegs: Peg[] = []
+let ropes: Rope[] = []
+let ropePaths: SVGPathElement[] = []
 
 const prefersStillness = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -98,81 +117,111 @@ function yardShape(): YardShape {
     cardWidth: CARD_WIDTH,
     gap: 26,
     margin: 34,
-    ropeTops: ROPE_TOPS,
-    sag: ROPE_SAG,
+    ropes: ROPE_TOPS.length,
   }
 }
 
-function pagePointInYard(x: number, y: number): PagePoint {
+function yardOrigin(): Point {
   const rect = yard.getBoundingClientRect()
-  return { x: rect.left + window.scrollX + x, y: rect.top + window.scrollY + y }
+  return { x: rect.left + window.scrollX, y: rect.top + window.scrollY }
 }
 
-/** Where the two pegs for a slot grip, in yard pixels: on the rope, a little inside the card's corners. */
-function pegPoints(slot: Slot): Record<Side, { x: number; y: number }> {
-  const half = (CARD_WIDTH * PEG_SPREAD) / 2
+/** Hangs the ropes afresh between the poles, with nothing on them. */
+function buildRopes() {
   const width = yard.clientWidth
-  return {
-    left: { x: slot.x - half, y: ROPE_TOPS[slot.rope] + ropeDrop(slot.x - half, width, ROPE_SAG) },
-    right: { x: slot.x + half, y: ROPE_TOPS[slot.rope] + ropeDrop(slot.x + half, width, ROPE_SAG) },
+  ropes = ROPE_TOPS.map((top) => {
+    const rope = new Rope({
+      start: { x: 0, y: top },
+      end: { x: width, y: top },
+      nodes: Math.max(12, Math.round(width / 40)),
+      slack: ROPE_SLACK,
+      breeze: 40,
+    })
+    rope.settle(3)
+    return rope
+  })
+  ropePaths = ropes.map(() => document.createElementNS('http://www.w3.org/2000/svg', 'path'))
+  ropesSvg?.replaceChildren(...ropePaths)
+}
+
+/** How far along its rope a slot's peg grips: a little inside the card's corner. */
+function pegPosition(slot: Slot, side: Side): number {
+  const half = (CARD_WIDTH * PEG_SPREAD) / 2
+  return (slot.x + (side === 'left' ? -half : half)) / Math.max(1, yard.clientWidth)
+}
+
+/** Where a peg is on the rope right now, in yard pixels. */
+function pegPoint(slot: Slot, side: Side): Point {
+  return ropes[slot.rope].pointAt(pegPosition(slot, side))
+}
+
+/** The anchor for one of a card's pins: wherever its peg on the rope currently is. */
+function anchorFor(place: Place, side: Side): Anchor {
+  return () => {
+    const origin = yardOrigin()
+    const point = pegPoint(place.slot, side)
+    return { x: origin.x + point.x, y: origin.y + point.y }
   }
 }
 
-function pinTargets(slot: Slot): Record<Side, PagePoint> {
-  const points = pegPoints(slot)
-  return { left: pagePointInYard(points.left.x, points.left.y), right: pagePointInYard(points.right.x, points.right.y) }
+function anchorsFor(place: Place): Record<Side, Anchor> {
+  return { left: anchorFor(place, 'left'), right: anchorFor(place, 'right') }
 }
 
 function drawRopes() {
-  if (!ropes) return
-  const width = yard.clientWidth
-  ropes.replaceChildren(
-    ...ROPE_TOPS.map((top) => {
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      // A quadratic curve whose control point hangs twice the sag is the parabola `ropeDrop` describes.
-      path.setAttribute('d', `M 0 ${top} Q ${width / 2} ${top + ROPE_SAG * 2} ${width} ${top}`)
-      return path
-    })
-  )
+  ropes.forEach((rope, index) => {
+    const d = rope
+      .points()
+      .map((point, i) => `${i === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+      .join(' ')
+    ropePaths[index]?.setAttribute('d', d)
+  })
 }
 
+function positionPegs() {
+  for (const peg of pegs) {
+    const point = pegPoint(peg.place.slot, peg.side)
+    peg.button.style.left = `${point.x.toFixed(1)}px`
+    peg.button.style.top = `${point.y.toFixed(1)}px`
+  }
+}
+
+function loadName(id: string, side: Side) {
+  return `${id}:${side}`
+}
+
+/** Puts a card's HTML under its place on the rope, where the capture will find it. */
 function placeCard(card: HTMLElement, slot: Slot) {
+  const top = Math.max(pegPoint(slot, 'left').y, pegPoint(slot, 'right').y)
   card.style.left = `${slot.x - CARD_WIDTH / 2}px`
-  card.style.top = `${slot.y}px`
+  card.style.top = `${top}px`
 }
 
-function addPegs(id: string, label: string, slot: Slot) {
-  const points = pegPoints(slot)
+function addPegs(id: string, label: string, place: Place) {
   let open = 0
   for (const side of ['left', 'right'] as const) {
-    const peg = document.createElement('button')
-    peg.type = 'button'
-    peg.className = 'peg'
-    peg.dataset.card = id
-    peg.dataset.side = side
-    peg.style.left = `${points[side].x}px`
-    peg.style.top = `${points[side].y}px`
-    peg.setAttribute('aria-label', `Unclip the ${side} peg of ${label}`)
-    peg.addEventListener('click', () => {
-      if (!scene || peg.disabled) return
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'peg'
+    button.dataset.card = id
+    button.dataset.side = side
+    button.setAttribute('aria-label', `Unclip the ${side} peg of ${label}`)
+    button.addEventListener('click', () => {
+      if (!scene || button.disabled) return
       scene.release(id, side)
-      peg.disabled = true
-      peg.classList.add('peg--open')
+      // The rope carries that much less, and lifts.
+      ropes[place.slot.rope].clearLoad(loadName(id, side))
+      button.disabled = true
+      button.classList.add('peg--open')
       open += 1
       const sentence = open === 2 ? `${label} is in the grass.` : `${label} is hanging by one peg.`
       status.textContent = sentence.charAt(0).toUpperCase() + sentence.slice(1)
     })
-    pegsLayer.append(peg)
+    pegsLayer.append(button)
+    pegs.push({ button, id, side, place })
+    ropes[place.slot.rope].setLoad(loadName(id, side), pegPosition(place.slot, side), PEG_WEIGHT)
   }
-}
-
-function movePegs(id: string, slot: Slot) {
-  const points = pegPoints(slot)
-  for (const peg of pegsLayer.querySelectorAll<HTMLButtonElement>(`.peg[data-card="${id}"]`)) {
-    const side = peg.dataset.side === 'right' ? 'right' : 'left'
-    peg.style.left = `${points[side].x}px`
-    peg.style.top = `${points[side].y}px`
-  }
+  positionPegs()
 }
 
 function plan() {
@@ -211,10 +260,10 @@ function setFloor() {
 }
 
 /** Hangs one card's cloth and hides the HTML it was made from. Leaves the HTML showing if that fails. */
-async function clothify(id: string, source: HTMLElement, slot: Slot): Promise<boolean> {
+async function clothify(id: string, source: HTMLElement, place: Place): Promise<boolean> {
   if (!scene) return false
   try {
-    await scene.hang(id, source, pinTargets(slot))
+    await scene.hang(id, source, anchorsFor(place))
     return true
   } catch (error) {
     console.error(error)
@@ -233,6 +282,8 @@ async function rebuild() {
   placed.clear()
   cardsLayer.replaceChildren()
   pegsLayer.replaceChildren()
+  pegs = []
+  buildRopes()
   drawRopes()
   describe()
   basketCount.textContent =
@@ -257,34 +308,40 @@ async function rebuild() {
     card.dataset.id = id
     placeCard(card, slot)
     cardsLayer.append(card)
-    placed.set(id, { card, slot })
-    return { id, label, card, slot }
+    const place: Place = { card, slot }
+    placed.set(id, place)
+    return { id, label, place }
   })
 
   for (const job of jobs) {
     if (mine !== generation) return
-    if (await clothify(job.id, job.card, job.slot)) {
+    if (await clothify(job.id, job.place.card, job.place)) {
       if (mine !== generation) return
-      job.card.classList.add('is-cloth')
-      addPegs(job.id, job.label, job.slot)
+      job.place.card.classList.add('is-cloth')
+      addPegs(job.id, job.label, job.place)
     }
   }
   if (mine === generation) ready = true
 }
 
-/** After a resize that keeps the same number of places: slide everything to where its place now is. */
+/** After a resize that keeps the same number of places: restring the ropes and let everything follow its place. */
 function reflow() {
   const { slots } = plan()
-  drawRopes()
+  buildRopes()
   let position = 0
-  for (const [id, entry] of placed) {
+  for (const place of placed.values()) {
     const slot = slots[position++]
     if (!slot) continue
-    entry.slot = slot
-    placeCard(entry.card, slot)
-    movePegs(id, slot)
-    scene?.retarget(id, pinTargets(slot))
+    place.slot = slot
+    placeCard(place.card, slot)
   }
+  for (const peg of pegs) {
+    if (peg.button.disabled) continue
+    ropes[peg.place.slot.rope].setLoad(loadName(peg.id, peg.side), pegPosition(peg.place.slot, peg.side), PEG_WEIGHT)
+  }
+  if (!scene) for (const rope of ropes) rope.settle(3)
+  drawRopes()
+  positionPegs()
 }
 
 async function handleSign(event: SubmitEvent) {
@@ -308,8 +365,10 @@ async function handleSign(event: SubmitEvent) {
 
   const { slots, hanging } = plan()
   const slot = slots[hanging.onLine.length - 1]
-  const flew = slot !== undefined && slots.length === slotCount && (await clothify(id, form, slot))
-  if (!flew || !scene || slot === undefined) {
+  // The form stands in as the card until it arrives; the pins already aim at its place on the rope.
+  const place: Place | null = slot === undefined ? null : { card: form, slot }
+  const flew = place !== null && slots.length === slotCount && (await clothify(id, form, place))
+  if (!flew || !scene || place === null) {
     form.hidden = true
     passPanel.hidden = false
     await rebuild()
@@ -324,10 +383,11 @@ async function handleSign(event: SubmitEvent) {
   card.className = 'card card--form is-cloth'
   card.dataset.id = id
   card.append(...personCardContent(result.entry, index))
-  placeCard(card, slot)
+  place.card = card
+  placeCard(card, place.slot)
   cardsLayer.append(card)
-  placed.set(id, { card, slot })
-  addPegs(id, label, slot)
+  placed.set(id, place)
+  addPegs(id, label, place)
   form.hidden = true
   passPanel.hidden = false
   status.textContent = ''
@@ -361,12 +421,46 @@ function passItOn() {
 
 function startScene(): LaundryScene | null {
   try {
-    return new LaundryScene(document.body, { random: Math.random })
+    return new LaundryScene(document.body, {
+      random: Math.random,
+      // The ropes move first, so each pin is put where its peg is in the same step.
+      beforeStep: (seconds) => {
+        tugRopes(seconds)
+        for (const rope of ropes) rope.step(seconds)
+      },
+    })
   } catch (error) {
     console.error(error)
     status.textContent = 'This browser could not start WebGL, so the cards stay as plain HTML.'
     return null
   }
+}
+
+/**
+ * A card that swings pulls its pegs sideways, as a pendulum pulls its pivot: by its weight times
+ * how far its centre is out of line with the peg, over how far it hangs below.
+ */
+function tugRopes(seconds: number) {
+  if (!scene) return
+  const origin = yardOrigin()
+  const gravity = 9.81 * PX_PER_METER
+  for (const peg of pegs) {
+    if (peg.button.disabled) continue
+    const centre = scene.centreOf(peg.id)
+    if (!centre) continue
+    const at = pegPosition(peg.place.slot, peg.side)
+    const point = pegPoint(peg.place.slot, peg.side)
+    const below = Math.max(40, centre.y - origin.y - point.y)
+    const middle = peg.place.slot.x
+    const lean = Math.max(-0.6, Math.min(0.6, (centre.x - origin.x - middle) / below))
+    ropes[peg.place.slot.rope].pull(at, TUG * gravity * lean, 0, seconds)
+  }
+}
+
+/** A jolt in world metres (+Y up) for everything that hangs: the cloth, and the ropes it hangs from. */
+function jolt(dx: number, dy: number) {
+  scene?.jolt(dx, dy)
+  for (const rope of ropes) rope.displaceFree(dx * PX_PER_METER, -dy * PX_PER_METER)
 }
 
 function run() {
@@ -381,16 +475,23 @@ function run() {
     if (scene) {
       // Read every frame: signing, the status line and the ledger all change how tall the page is.
       setFloor()
-      const jolt = motion.sample(window.screenX, window.screenY)
-      scene.jolt(jolt.x, jolt.y)
+      const moved = motion.sample(window.screenX, window.screenY)
+      jolt(moved.x, moved.y)
       scene.frame(now / 1000)
+      drawRopes()
+      positionPegs()
     }
     window.requestAnimationFrame(tick)
   }
   window.requestAnimationFrame(tick)
 
   window.addEventListener('pointermove', (event) => {
-    scene?.brush(event.clientX, event.clientY, event.movementX, event.movementY)
+    if (!scene) return
+    scene.brush(event.clientX, event.clientY, event.movementX, event.movementY)
+    const origin = yardOrigin()
+    const at = { x: event.clientX + window.scrollX - origin.x, y: event.clientY + window.scrollY - origin.y }
+    const clamp = (value: number) => Math.max(-8, Math.min(8, value))
+    for (const rope of ropes) rope.shove(at, clamp(event.movementX), clamp(event.movementY), 36)
   })
 
   let resizeTimer = 0
@@ -416,7 +517,11 @@ function run() {
 
   window.__laundry = {
     cloths: () => scene?.report() ?? [],
-    jolt: (dx, dy) => scene?.jolt(dx, dy),
+    ropes: () => {
+      const origin = yardOrigin()
+      return ropes.map((rope) => rope.points().map((point) => ({ x: origin.x + point.x, y: origin.y + point.y })))
+    },
+    jolt,
     ready: () => ready,
   }
 

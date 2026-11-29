@@ -54,7 +54,7 @@ Key entry points:
 
 A guestbook with no server. Each signature is an HTML card that becomes cloth and hangs on a washing line, and the guestbook travels inside the file: "Pass it on" saves a copy of the page with your card in it, and you send that copy to someone.
 
-![Five cards on a washing line as cloth: one hangs by a single peg, and the newest signed card is on the right](docs/images/pass-the-laundry.png)
+![Three cards hanging as cloth from a sagging rope, which dips under their weight; a second, empty rope hangs below](docs/images/pass-the-laundry.png)
 
 Build it:
 
@@ -63,7 +63,7 @@ npm run build:laundry
 ```
 
 ```text
-dist-laundry/pass-the-laundry.html: 700 KiB, 1 script and 1 stylesheet inlined
+dist-laundry/pass-the-laundry.html: 704 KiB, 1 script and 1 stylesheet inlined
 ```
 
 Open `dist-laundry/pass-the-laundry.html` by double-clicking it. It needs no server and makes no network request.
@@ -71,14 +71,15 @@ Open `dist-laundry/pass-the-laundry.html` by double-clicking it. It needs no ser
 What you can do on the page:
 
 - **Sign.** Type a name and one line, then press "Hang it up". The form you typed in turns into a card, becomes cloth and is carried up to the line.
-- **Shake the window.** Drag the browser window around the screen. The pegs move with the page and the fabric lags behind.
-- **Unclip a peg.** Click a peg and the card hangs by one corner. Click the other and it falls into the grass at the bottom of the page. "Peg everything back up" restores the line.
+- **Shake the window.** Drag the browser window around the screen. The poles move with the page; the ropes and the fabric lag behind and swing.
+- **Unclip a peg.** Click a peg and the card hangs by one corner. Click the other and it falls into the grass at the bottom of the page, and the rope lifts where it hung. "Peg everything back up" restores the line.
 - **Pass it on.** Saves `pass-the-laundry-<n>.html`, a copy that contains every signature so far. The file you have open does not change.
 
 How it works:
 
 - The signatures are a JSON block in the page (`<script id="laundry-data">`). The built file keeps its own source text as it loads, and "Pass it on" writes that text out again with the block replaced (`src/laundry/guestbook.ts`).
 - Text from the file is treated as untrusted: it is validated on load, shown only as text, and written back with every `<` escaped.
+- Each line is a simulated rope (`src/laundry/rope.ts`): a chain of point masses tied to the poles. A pegged card weighs it down, a swinging card tugs it sideways, and the card's pins follow the pegs.
 - The cloth is the engine's own `ClothPhysics` and `DOMToWebGL`, driven by `src/laundry/scene.ts`. The page is plain TypeScript and CSS, without React or Mantine, which keeps the file small.
 - With "reduce motion" set in the operating system, the cards stay as HTML until you ask for cloth.
 
@@ -94,7 +95,8 @@ Known limits:
 
 - Checked in Chromium only. Firefox and Safari have not been tried from `file://`.
 - A phone has no window to drag, so the shake does not apply there.
-- Cards do not collide with each other; a falling card passes through the ones below it.
+- Cards do not collide with each other or with the ropes; a falling card passes through whatever is below it.
+- The rope stretches by a few percent under load, because its solver is iterative.
 - An HTML file is a program. Open a copy only from someone you trust, as with any HTML attachment.
 
 ## UI Library
