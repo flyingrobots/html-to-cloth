@@ -314,17 +314,6 @@ export class EventBus {
     return this.mailboxes.get(sid)?.[channel] ?? null
   }
   _getChannelData(channel: Channel): ChannelData { return this.channels[channel] }
-  _headerView(channel: Channel, seq: number): EventHeaderView {
-    const ch = this.channels[channel]
-    const slot = seq & ch.ring.mask
-    return {
-      id: ch.ring.id[slot] as number,
-      seq: ch.ring.seqHi[slot] as number,
-      frame: ch.ring.frame[slot] as number,
-      tick: ch.ring.tickLane[slot] as number,
-      valid: ch.ring.valid[slot] === 1,
-    }
-  }
   _readerView(channel: Channel, seq: number): EventReader {
     const ch = this.channels[channel]
     const slot = seq & ch.ring.mask
