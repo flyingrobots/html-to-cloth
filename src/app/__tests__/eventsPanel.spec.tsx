@@ -103,6 +103,35 @@ describe('Events panel (spec)', () => {
     expect(parseFloat(panel.style.top)).toBe(8)
   })
 
+  it('floating: opens no wider than a narrow viewport, so the resize grip stays reachable', async () => {
+    const original = { width: window.innerWidth, height: window.innerHeight }
+    window.innerWidth = 390
+    window.innerHeight = 700
+    try {
+      const panel = await openFloating()
+
+      // Oracle: the panel sits 24 px from the left and keeps 8 px clear on the right: 390 - 24 - 8.
+      expect(parseFloat(panel.style.width)).toBe(358)
+      // The default height of 460 fits in 700, so it is kept.
+      expect(parseFloat(panel.style.height)).toBe(460)
+    } finally {
+      window.innerWidth = original.width
+      window.innerHeight = original.height
+    }
+  })
+
+  it('floating: a resize drag cannot push the panel past the edge of the viewport', async () => {
+    const panel = await openFloating()
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-resize-handle'), { clientX: 500, clientY: 500 })
+    fireEvent.mouseMove(window, { clientX: 5000, clientY: 5000 })
+    fireEvent.mouseUp(window)
+
+    // Oracle: 8 px clear of the right and bottom edges, from a panel at 24, 24.
+    expect(parseFloat(panel.style.width)).toBe(window.innerWidth - 24 - 8)
+    expect(parseFloat(panel.style.height)).toBe(window.innerHeight - 24 - 8)
+  })
+
   it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
     await openFloating()
 
