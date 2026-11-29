@@ -45,6 +45,12 @@ export class WakeMarkerSystem implements EngineSystem {
   }
 
   frameUpdate(): void {
+    // Age the markers from earlier frames before adding new ones, so a marker
+    // is shown for exactly lifetimeFrames calls, the one that creates it included.
+    this.markers = this.markers
+      .map((m) => ({ ...m, ttl: m.ttl - 1 }))
+      .filter((m) => m.ttl > 0)
+
     // Drain wake events and append markers.
     this.cursor.read('fixedEnd', (_h, r) => {
       const id = r.u32[0] >>> 0
@@ -53,16 +59,7 @@ export class WakeMarkerSystem implements EngineSystem {
       this.markers.push({ x: pos.x, y: pos.y, ttl: this.lifetimeFrames })
     })
 
-    if (!this.markers.length) {
-      this.overlay.wakeMarkers = []
-      return
-    }
-
-    // Decay and publish a copy into overlay state.
-    this.markers = this.markers
-      .map((m) => ({ ...m, ttl: m.ttl - 1 }))
-      .filter((m) => m.ttl > 0)
-
+    // Publish a copy into overlay state.
     this.overlay.wakeMarkers = this.markers.map(({ x, y }) => ({ x, y }))
   }
 }
