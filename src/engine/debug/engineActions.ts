@@ -7,6 +7,8 @@ import type { SimulationSystem } from '../systems/simulationSystem'
 import { DebugOverlayState } from '../render/DebugOverlayState'
 import { RenderSettingsState } from '../render/RenderSettingsState'
 import type { PinMode } from '../../types/pinMode'
+import type { Shape } from '../ccd/engineStepper'
+import type { RigidBody } from '../systems/rigidStaticSystem'
 
 export type EngineActionsOptions = {
   runner: SimulationRunner
@@ -20,16 +22,8 @@ export type EngineActionsOptions = {
   setCcdEnabled?: (enabled: boolean) => void
   setCcdProbeSpeed?: (speed: number) => void
   configureCcd?: (opts: { speedThreshold?: number; epsilon?: number }) => void
-  setCcdCollisionListener?: (listener: ((payload: { id: string; obstacle: any; t: number; normal: { x: number; y: number } }) => void) | null) => void
-  addRigidBody?: (body: {
-    id: number
-    center: { x: number; y: number }
-    half: { x: number; y: number }
-    angle: number
-    velocity: { x: number; y: number }
-    restitution: number
-    friction: number
-  }) => void
+  setCcdCollisionListener?: (listener: ((payload: { id: string; obstacle: Shape; t: number; normal: { x: number; y: number } }) => void) | null) => void
+  addRigidBody?: (body: RigidBody) => void
 }
 
 /**
@@ -50,7 +44,7 @@ export class EngineActions {
   private readonly setCcdEnabledCb?: (enabled: boolean) => void
   private readonly setCcdProbeSpeedCb?: (speed: number) => void
   private readonly configureCcdCb?: (opts: { speedThreshold?: number; epsilon?: number }) => void
-  private readonly setCcdCollisionListenerCb?: (listener: ((payload: { id: string; obstacle: any; t: number; normal: { x: number; y: number } }) => void) | null) => void
+  private readonly setCcdCollisionListenerCb?: (listener: ((payload: { id: string; obstacle: Shape; t: number; normal: { x: number; y: number } }) => void) | null) => void
   private readonly addRigidBodyCb?: EngineActionsOptions['addRigidBody']
 
   constructor(options: EngineActionsOptions) {
@@ -160,20 +154,12 @@ export class EngineActions {
     this.configureCcdCb?.(opts)
   }
 
-  onCcdCollision(listener: ((payload: { id: string; obstacle: any; t: number; normal: { x: number; y: number } }) => void) | null) {
+  onCcdCollision(listener: ((payload: { id: string; obstacle: Shape; t: number; normal: { x: number; y: number } }) => void) | null) {
     this.setCcdCollisionListenerCb?.(listener)
   }
 
   /** Adds a rigid body to the physics system (static-first lane). */
-  addRigidBody(body: {
-    id: number
-    center: { x: number; y: number }
-    half: { x: number; y: number }
-    angle: number
-    velocity: { x: number; y: number }
-    restitution: number
-    friction: number
-  }) {
+  addRigidBody(body: RigidBody) {
     this.addRigidBodyCb?.(body)
   }
 

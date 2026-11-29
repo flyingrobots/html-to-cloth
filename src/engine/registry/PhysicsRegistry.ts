@@ -51,9 +51,9 @@ export class PhysicsRegistry {
         this.emit({ type: 'registry:update', previous: prev, current: desc })
       }
     }
-    // removals
+    // removals: elements that left the page, or that are now outside the scene boundary
     for (const [el, prev] of Array.from(this.map.entries())) {
-      if (!root.contains(el)) {
+      if (!root.contains(el) || this.boundary.isOutside(el)) {
         this.map.delete(el)
         this.emit({ type: 'registry:remove', previous: prev })
       }

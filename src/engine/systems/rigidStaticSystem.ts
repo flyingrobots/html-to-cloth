@@ -2,11 +2,16 @@ import type { EngineSystem } from '../types'
 import type { EventBus } from '../events/bus'
 import { publishCollisionV2, publishImpulse, publishWake, publishSleep, publishPick } from '../events/typed'
 import { advanceWithCCD } from '../ccd/engineStepper'
+import { pickBodyAtPoint } from '../physics/picking'
 import type { OBB as CcdObb, AABB as CcdAabb } from '../ccd/sweep'
 type CcdShape = CcdObb | CcdAabb
 type CcdObstacle = { id?: number; shape: CcdShape; velocity: { x: number; y: number } }
 type CcdSweepResult =
-  | (ReturnType<typeof advanceWithCCD> & { obstacleVelocity: { x: number; y: number } })
+  | (ReturnType<typeof advanceWithCCD> & {
+      obstacleVelocity: { x: number; y: number }
+      /** Id of the body that was hit; undefined for a static box. */
+      obstacleId?: number
+    })
   | null
 import { obbVsAabb, type OBB as SatObb } from '../../lib/collision/satObbAabb'
 
@@ -220,7 +225,7 @@ export class RigidStaticSystem implements EngineSystem {
           const point = (sweep as { point?: { x: number; y: number } }).point
           publishCollisionV2(this.bus, 'fixedEnd', {
             entityAId: b.id >>> 0,
-            entityBId: 0,
+            entityBId: (sweep.obstacleId ?? 0) >>> 0,
             normal: sweep.normal,
             contact: point ?? {
               x: b.center.x - sweep.normal.x * b.half.x,
@@ -417,7 +422,6 @@ export class RigidStaticSystem implements EngineSystem {
   }
 
   pickAt(point: { x: number; y: number }) {
-    const { pickBodyAtPoint } = require('../physics/picking') as typeof import('../physics/picking')
     const candidates = this.bodies.map((b) => ({
       id: b.id,
       center: { x: b.center.x, y: b.center.y },
@@ -454,6 +458,7 @@ export class RigidStaticSystem implements EngineSystem {
 
     let best: ReturnType<typeof advanceWithCCD> | null = null
     let bestVel: { x: number; y: number } | null = null
+    let bestId: number | undefined
     for (const obs of obstacles) {
       // Skip self
       if (obs.id !== undefined && body.id !== undefined && obs.id === body.id) continue
@@ -480,13 +485,16 @@ export class RigidStaticSystem implements EngineSystem {
       if (best === null || sweep.t < best.t) {
         best = sweep
         bestVel = obs.velocity
+        bestId = obs.id
       }
     }
 
     if (best) {
-      body.center.x = best.center.x
-      body.center.y = best.center.y
-      return { ...best, obstacleVelocity: bestVel ?? { x: 0, y: 0 } }
+      // The sweep ran in the obstacle's frame; add back the obstacle's own travel up to the hit.
+      const obstacleVelocity = bestVel ?? { x: 0, y: 0 }
+      body.center.x = best.center.x + obstacleVelocity.x * dt * best.t
+      body.center.y = best.center.y + obstacleVelocity.y * dt * best.t
+      return { ...best, obstacleVelocity, obstacleId: bestId }
     }
 
     body.center.x += body.velocity.x * dt

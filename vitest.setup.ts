@@ -87,4 +87,6 @@ try {
       return {} as any
     }
   }
-} catch {}
+} catch {
+  // No canvas prototype to stub in this environment.
+}

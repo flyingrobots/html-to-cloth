@@ -4,9 +4,16 @@ import type { EventBus, Channel, EventHeaderView, EventReader, BusStats } from '
 import type { EngineActions } from '../engine/debug/engineActions'
 import { EventIds } from '../engine/events/ids'
 
-/** Smallest floating panel that still shows its header controls and a few rows. */
+/** Smallest floating panel. At this size the controls scroll and the list keeps a few rows. */
 const FLOAT_MIN_WIDTH = 360
 const FLOAT_MIN_HEIGHT = 240
+/** Height the event list always keeps, however much room the controls would like. */
+const LIST_MIN_HEIGHT = 96
+/** Pixels one arrow-key press grows or shrinks the floating panel by. */
+const FLOAT_KEY_STEP = 16
+
+const EVENTS_TABS = ['stream', 'latest', 'stats', 'hud'] as const
+type EventsTab = (typeof EVENTS_TABS)[number]
 
 export function EventsPanel({
   open,
@@ -29,7 +36,7 @@ export function EventsPanel({
   const [stats, setStats] = useState<BusStats | null>(null)
   const [paused, setPaused] = useState(() => realTime === false)
   const [autoScroll, setAutoScroll] = useState(true)
-  const [activeTab, setActiveTab] = useState<'stream' | 'latest' | 'stats'>('stream')
+  const [activeTab, setActiveTab] = useState<EventsTab>('stream')
   const [panelHeight, setPanelHeight] = useState(45)
   const [dock, setDock] = useState<'left' | 'right' | 'float'>('right')
   const [floatPos, setFloatPos] = useState<{ x: number; y: number }>({ x: 24, y: 24 })
@@ -87,15 +94,14 @@ export function EventsPanel({
       const cur = cursorRef.current
       if (!cur) return
       if (!paused) {
-        let received = 0
         if (enabledChannels.frameBegin && enabledTypes.PointerMove) {
-          received += cur.read('frameBegin', (h: EventHeaderView, r: EventReader) => {
+          cur.read('frameBegin', (h: EventHeaderView, r: EventReader) => {
             const x = r.f32[0]; const y = r.f32[1]
             pushRow(h, 'frameBegin', 'PointerMove', `x=${x.toFixed(3)} y=${y.toFixed(3)}`)
           }, 128)
         }
         if (enabledChannels.fixedEnd) {
-          received += cur.read('fixedEnd', (h: EventHeaderView, r: EventReader) => {
+          cur.read('fixedEnd', (h: EventHeaderView, r: EventReader) => {
             const id = h.id >>> 0
             if (id === EventIds.CollisionV2 && enabledTypes.Collision) {
               const a = r.u32[0] >>> 0
@@ -114,7 +120,7 @@ export function EventsPanel({
           }, 128)
         }
         if (enabledChannels.frameEnd) {
-          received += cur.read('frameEnd', (h: EventHeaderView, r: EventReader) => {
+          cur.read('frameEnd', (h: EventHeaderView, r: EventReader) => {
             // Distinguish by header id (Phase 0 stores numeric ids in header)
             const id = h.id >>> 0
             if (id === EventIds.PerfRow && enabledTypes.PerfRow) {
@@ -161,7 +167,7 @@ export function EventsPanel({
     rafRef.current = window.requestAnimationFrame(read)
     const statsTimer = window.setInterval(() => {
       if (paused) return
-      try { setStats(bus.stats()) } catch {}
+      try { setStats(bus.stats()) } catch { /* stats are advisory; retry on the next tick */ }
     }, 300)
     return () => {
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current)
@@ -175,8 +181,8 @@ export function EventsPanel({
   useEffect(() => {
     if (!open) return
     const id = window.setInterval(() => {
-      const vv = (window as any).visualViewport
-      const aabb = (window as any).__playwrightHarness?.overlay?.aabbs?.[0] ?? null
+      const vv = window.visualViewport
+      const aabb = window.__playwrightHarness?.overlay?.aabbs?.[0] ?? null
       const el = document.querySelector('.rigid-static') as HTMLElement | null
       const rect = el?.getBoundingClientRect?.()
       setHud({
@@ -253,6 +259,23 @@ export function EventsPanel({
     }
   }
 
+  /** Arrow keys on the focused grip resize the panel, with the same minimum size as the mouse. */
+  const resizeFromKeyboard = (event: React.KeyboardEvent) => {
+    const steps: Record<string, { dw: number; dh: number }> = {
+      ArrowRight: { dw: FLOAT_KEY_STEP, dh: 0 },
+      ArrowLeft: { dw: -FLOAT_KEY_STEP, dh: 0 },
+      ArrowDown: { dw: 0, dh: FLOAT_KEY_STEP },
+      ArrowUp: { dw: 0, dh: -FLOAT_KEY_STEP },
+    }
+    const step = steps[event.key]
+    if (!step) return
+    event.preventDefault()
+    setFloatSize((size) => ({
+      width: Math.max(FLOAT_MIN_WIDTH, size.width + step.dw),
+      height: Math.max(FLOAT_MIN_HEIGHT, size.height + step.dh),
+    }))
+  }
+
   // The panel is a column that clips its content: the header takes the height it needs (it wraps
   // when the panel is narrow) and the event list takes the rest, so nothing spills below the
   // panel's background.
@@ -267,6 +290,11 @@ export function EventsPanel({
 
   const panel = (
       <Paper withBorder radius="md" shadow="sm" data-testid="events-panel" data-physics-ignore style={panelStyle}>
+        {/* The controls wrap when the panel is narrow. They scroll before they take the list's room. */}
+        <div
+          data-testid="events-panel-controls"
+          style={{ flexShrink: 0, maxHeight: `calc(100% - ${LIST_MIN_HEIGHT}px)`, overflowY: 'auto' }}
+        >
         <Group p="sm" justify="space-between" wrap="wrap" gap="xs">
           <Group
             gap="xs"
@@ -325,8 +353,9 @@ export function EventsPanel({
             ))}
           </Group>
         </Group>
+        </div>
         <ScrollArea data-testid="events-panel-list" style={{ flexGrow: 1, flexBasis: 0, minHeight: 0 }} viewportRef={scrollerRef}>
-          <Tabs value={activeTab} onChange={(v) => setActiveTab(v as any)} keepMounted={false}>
+          <Tabs value={activeTab} onChange={(v) => { const tab = EVENTS_TABS.find((t) => t === v); if (tab) setActiveTab(tab) }} keepMounted={false}>
             <Tabs.List>
             <Tabs.Tab value="stream">Stream</Tabs.Tab>
             <Tabs.Tab value="latest">Latest</Tabs.Tab>
@@ -466,8 +495,13 @@ export function EventsPanel({
         {floating ? (
           <div
             data-testid="events-panel-resize-handle"
-            aria-label="Resize events panel"
+            role="separator"
+            tabIndex={0}
+            aria-label="Resize events panel (arrow keys)"
+            aria-valuenow={floatSize.width}
+            aria-valuemin={FLOAT_MIN_WIDTH}
             onMouseDown={startDrag('resize')}
+            onKeyDown={resizeFromKeyboard}
             style={{
               position: 'absolute',
               right: 0,

@@ -12,7 +12,6 @@ export class CcdProbeOverlaySystem implements EngineSystem {
   private readonly getProbe: () => OBB | null
   private readonly getObstacles: () => (OBB | AABB)[]
   private group?: THREE.Group
-  private enabled = true
 
   constructor(options: { view: RenderView; getProbe: () => OBB | null; getObstacles: () => (OBB | AABB)[] }) {
     this.view = options.view
@@ -35,7 +34,6 @@ export class CcdProbeOverlaySystem implements EngineSystem {
 
   frameUpdate() {
     if (!this.view.scene || !this.group) return
-    this.group.visible = this.enabled
     for (const child of [...this.group.children]) {
       const line = child as THREE.Line
       line.geometry.dispose()
@@ -49,8 +47,6 @@ export class CcdProbeOverlaySystem implements EngineSystem {
     for (const o of this.getObstacles()) this.drawBox(o, 0xffff66)
     this.drawBox(probe, 0x66ccff)
   }
-
-  setEnabled(v: boolean) { this.enabled = !!v }
 
   private drawBox(shape: OBB | AABB, color: number) {
     if (!this.group) return

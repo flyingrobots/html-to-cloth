@@ -631,6 +631,39 @@ describe('ClothSceneController DOM integration', () => {
     webgl.dispose()
   })
 
+  it('does not activate a cloth element when the click lands on debug UI inside it', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const cta = document.getElementById('cta') as HTMLElement
+    const control = document.createElement('span')
+    control.setAttribute('data-physics-ignore', '')
+    cta.appendChild(control)
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    control.dispatchEvent(click)
+
+    expect(clothMocks.instances).toHaveLength(0)
+    // The control keeps its own default behaviour.
+    expect(click.defaultPrevented).toBe(false)
+
+    webgl.dispose()
+  })
+
+  it('still activates a cloth element when the click lands on ordinary content inside it', async () => {
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const cta = document.getElementById('cta') as HTMLElement
+    const label = document.createElement('span')
+    cta.appendChild(label)
+
+    label.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+
+    expect(clothMocks.instances).toHaveLength(1)
+
+    webgl.dispose()
+  })
+
   it('resets pointer state and geometry before activating a cloth body', async () => {
     const webgl = new ClothSceneController()
     await webgl.init()

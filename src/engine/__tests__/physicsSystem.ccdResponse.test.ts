@@ -4,8 +4,7 @@ import { EventBus } from '../events/bus'
 import { PhysicsSystem } from '../systems/physicsSystem'
 
 /**
- * Failing spec: CCD response should zero-out inward velocity regardless of mass.
- * Current impulse math divides by mass instead of invMass, so heavy bodies keep moving into the wall.
+ * CCD response zeroes inward velocity regardless of mass.
  */
 describe('PhysicsSystem CCD response', () => {
   it('removes inward normal velocity for heavy fast bodies (restitution 0)', () => {

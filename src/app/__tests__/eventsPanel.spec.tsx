@@ -75,6 +75,46 @@ describe('Events panel (spec)', () => {
     expect(parseFloat(panel.style.height)).toBe(before.height + 40)
   })
 
+  it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
+    await openFloating()
+
+    // jsdom does no layout, so this pins the rule that does the work: the controls may take at
+    // most the panel's height less 96 px, and scroll past that, which leaves the list 96 px.
+    const controls = screen.getByTestId('events-panel-controls')
+    expect(controls.style.maxHeight).toBe('calc(100% - 96px)')
+    expect(controls.style.overflowY).toBe('auto')
+    expect(controls.contains(screen.getByRole('button', { name: 'Float' }))).toBe(true)
+    expect(controls.contains(screen.getByTestId('events-panel-list'))).toBe(false)
+  })
+
+  it('floating: the corner grip can be focused and resizes the panel from the keyboard', async () => {
+    const panel = await openFloating()
+    const before = { width: parseFloat(panel.style.width), height: parseFloat(panel.style.height) }
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    grip.focus()
+    expect(document.activeElement).toBe(grip)
+    fireEvent.keyDown(grip, { key: 'ArrowRight' })
+    fireEvent.keyDown(grip, { key: 'ArrowDown' })
+
+    expect(parseFloat(panel.style.width)).toBeGreaterThan(before.width)
+    expect(parseFloat(panel.style.height)).toBeGreaterThan(before.height)
+  })
+
+  it('floating: keyboard resizing stops at the minimum size', async () => {
+    const panel = await openFloating()
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    // Oracle: the panel's minimum floating size is 360 by 240.
+    for (let i = 0; i < 100; i++) {
+      fireEvent.keyDown(grip, { key: 'ArrowLeft' })
+      fireEvent.keyDown(grip, { key: 'ArrowUp' })
+    }
+
+    expect(parseFloat(panel.style.width)).toBe(360)
+    expect(parseFloat(panel.style.height)).toBe(240)
+  })
+
   it('floating: the event list sits inside the panel instead of spilling below its background', async () => {
     const panel = await openFloating()
 
@@ -99,5 +139,16 @@ describe('Events panel (spec)', () => {
     for (const type of ['Collision', 'Sleep', 'Pick', 'Registry', 'CcdHit']) {
       expect(screen.getByRole('checkbox', { name: type })).toBeChecked()
     }
+  })
+
+  it('shows the HUD readout when the HUD tab is selected', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+    expect(screen.queryByText('visualViewport')).toBeNull()
+
+    await user.click(await screen.findByRole('tab', { name: 'HUD' }))
+
+    expect(await screen.findByText('visualViewport')).toBeTruthy()
   })
 })

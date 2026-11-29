@@ -85,22 +85,6 @@ export class CameraSystem implements EngineSystem<EngineWorld> {
   }
 
   /**
-   * Copies the latest snapshot into a caller-managed structure for custom pooling.
-   *
-   * @param {MutableCameraSnapshot} target
-   * @returns {MutableCameraSnapshot}
-   */
-  copySnapshot(target: MutableCameraSnapshot) {
-    target.position.copy(this.snapshot.position)
-    target.velocity.copy(this.snapshot.velocity)
-    target.target.copy(this.snapshot.target)
-    target.zoom = this.snapshot.zoom
-    target.zoomVelocity = this.snapshot.zoomVelocity
-    target.targetZoom = this.snapshot.targetZoom
-    return target
-  }
-
-  /**
    * Adjusts the spring target the camera will move toward.
    *
    * @param {THREE.Vector3} position

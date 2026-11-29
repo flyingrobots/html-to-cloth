@@ -7,9 +7,9 @@ describe('Metrics Accuracy', () => {
     const ID = 1
     const cur = bus.subscribe('S', [{ channel: 'frameBegin', ids: [ID] }])
     // Fill and overflow channel
-    const s0 = bus.publish('frameBegin', ID, () => {})
+    bus.publish('frameBegin', ID, () => {})
     const s1 = bus.publish('frameBegin', ID, () => {})
-    const s2 = bus.publish('frameBegin', ID, () => {}) // overwrites s0
+    bus.publish('frameBegin', ID, () => {}) // overwrites the first event
     // Tombstone s1
     bus.invalidate('frameBegin', s1)
     // Mailbox overflow: with capacity=1, publish another without reading

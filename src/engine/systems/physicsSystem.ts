@@ -41,36 +41,26 @@ export class PhysicsSystem implements EngineSystem {
   clearRigidBodies() { this.rigid.clearBodies() }
 
   configureCcd(opts: { speedThreshold?: number; epsilon?: number; enabled?: boolean }) {
-    if (typeof (this.rigid as any).configureCcd === 'function') {
-      ;(this.rigid as any).configureCcd(opts)
-    }
+    this.rigid.configureCcd(opts)
   }
 
-  getRigidBodyCenter(id: number) {
-    if (typeof (this.rigid as any).getBodyCenter === 'function') {
-      return (this.rigid as any).getBodyCenter(id) as { x: number; y: number } | null
-    }
-    return null
+  getRigidBodyCenter(id: number): { x: number; y: number } | null {
+    return this.rigid.getBodyCenter(id)
   }
 
+  /** Publishes a Pick event for the rigid body under the point, if any. */
   pickAt(point: { x: number; y: number }) {
-    // Delegate to rigid system if it exposes a picking helper in the future.
-    if (typeof (this.rigid as any).pickAt === 'function') {
-      ;(this.rigid as any).pickAt(point)
-    }
+    this.rigid.pickAt(point)
   }
 
   /** Debug helper: expose rigid body snapshot for overlays. */
-  debugGetRigidBodies() {
-    if (typeof (this.rigid as any).debugGetBodies === 'function') {
-      return (this.rigid as any).debugGetBodies() as Array<{
-        id: number
-        center: { x: number; y: number }
-        half: { x: number; y: number }
-        angle: number
-        velocity?: { x: number; y: number }
-      }>
-    }
-    return []
+  debugGetRigidBodies(): Array<{
+    id: number
+    center: { x: number; y: number }
+    half: { x: number; y: number }
+    angle: number
+    velocity?: { x: number; y: number }
+  }> {
+    return this.rigid.debugGetBodies()
   }
 }

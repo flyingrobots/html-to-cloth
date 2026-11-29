@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, expect } from 'vitest'
 import React from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { act } from 'react'
 import userEvent from '@testing-library/user-event'
 

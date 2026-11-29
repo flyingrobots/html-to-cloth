@@ -4,8 +4,7 @@ import { EventBus } from '../events/bus'
 import { PhysicsSystem } from '../systems/physicsSystem'
 
 /**
- * Failing spec: CCD policy should gate CCD by speed and allow per-body override.
- * Current PhysicsSystem lacks CCD, so fast bodies tunnel and no events are emitted.
+ * CCD policy: CCD is gated by speed and can be overridden per body.
  */
 describe('PhysicsSystem CCD policy', () => {
   it('applies CCD to fast bodies and leaves slow bodies on SAT path', () => {
@@ -52,7 +51,7 @@ describe('PhysicsSystem CCD policy', () => {
     // Fast body should have been clamped near the wall, not tunneled beyond it.
     expect(fast.center.x).toBeLessThanOrEqual(0.52 + fast.half.x + 1e-3)
     // Slow body should follow the naive integration path (no CCD clamp).
-    expect(slow.center.x).toBeCloseTo(0.5 * 0.2, 1e-6)
+    expect(slow.center.x).toBeCloseTo(0.5 * 0.2, 6)
 
     const cursor = bus.subscribe('ccd-policy', [{ channel: 'fixedEnd', ids: [4 /* CollisionV2 */] }])
     const collisions: number[] = []
