@@ -4,8 +4,7 @@ import { EventBus } from '../events/bus'
 import { PhysicsSystem } from '../systems/physicsSystem'
 
 /**
- * Failing spec: rotated moving OBB should still use CCD vs axis-aligned static AABB.
- * Current sweep only handles AABB when the moving body is axis-aligned, so rotated bodies tunnel.
+ * A rotated moving OBB still uses CCD against an axis-aligned static AABB.
  */
 describe('PhysicsSystem CCD with rotated moving bodies', () => {
   it('prevents tunneling for a rotated OBB hitting an axis-aligned thin wall', () => {
