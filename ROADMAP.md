@@ -341,16 +341,16 @@ These items were unticked when this file was frozen, and each has an issue:
 - Engine refactor follow-ups: camera actions #88, camera spring specs #89, frame-loop ownership #90, architecture docs #91, debug-drawer routing #69.
 - Earlier items: manual QA #11, demo script #12, the lockfile #61, the Playwright sandbox suite #70, the body inspector #39.
 
-These items are unticked but need no issue, because the work was done and only the box was left:
+These items are unticked but need no issue of their own:
 
-- The "PhysicsRegistry / Discovery" section was delivered; see closed issue #43.
-- "Define a CCD policy for `PhysicsSystem`" (N2.1) and "Extend `physicsScenarios.ts`" (N2.3): every sub-item under each is ticked.
-- "Extend EventsPanel: support filtering by event type/channel" (N3.1): the panel has a checkbox per channel and per event type.
-- "Run the full test suite after major refactors" (engine refactor follow-ups) is a practice, not a task; `AGENTS.md` section 1 carries it.
+- The "PhysicsRegistry / Discovery" section was delivered and only its boxes were left; see closed issue #43.
+- "Define a CCD policy for `PhysicsSystem`" (N2.1) and "Extend `physicsScenarios.ts`" (N2.3): every sub-item under each is ticked, so only the parent's box was left.
+- "Extend EventsPanel: support filtering by event type/channel" (N3.1): the panel has a checkbox per channel and per event type, but they do not all work. Some are ignored until another setting changes, which is #68.
+- "Run the full test suite after major refactors and add coverage where integration boundaries changed" (engine refactor follow-ups) is a practice, not a task. `AGENTS.md` carries it: section 1 for running the suites, section 2 for adding tests before a refactor.
 
 These items were still open when this file was frozen and have no issue. They are not tracked anywhere else:
 
-- "Extend EventsPanel: provide a combined view of CollisionV2, Sleep/Wake, CCD hits, Picks" (N3.1). The panel shows collisions, sleeps, CCD hits and picks in one stream; it does not subscribe to wake events.
+- "Extend EventsPanel: provide a combined view of CollisionV2, Sleep/Wake, CCD hits, Picks" (N3.1). The panel's one stream shows collisions, sleeps and picks. It does not subscribe to wake events, and it listens for CCD hits on the `frameEnd` channel while they are published on `fixedEnd`, so it shows none.
 - "Ensure DOM capture meshes, pointer helpers, and overlays read the camera snapshot without mutating simulation state" (engine refactor follow-ups).
 - "Surface inspector metrics derived from engine snapshots" (engine refactor follow-ups). The body inspector, #39, is the nearest issue but does not name these metrics.
 
