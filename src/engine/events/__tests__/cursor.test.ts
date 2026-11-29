@@ -22,3 +22,18 @@ describe('EventCursor: read and fast-forward semantics', () => {
   })
 })
 
+
+describe('EventCursor: read limit', () => {
+  it.each([0, 1, 2])('delivers at most %i events when given that limit', (limit) => {
+    const bus = new EventBus({ capacity: 8 })
+    const ID = 5
+    const cur = bus.subscribe('S', [{ channel: 'frameEnd', ids: [ID] }])
+    bus.publish('frameEnd', ID, () => {})
+    bus.publish('frameEnd', ID, () => {})
+    bus.publish('frameEnd', ID, () => {})
+
+    const delivered = cur.read('frameEnd', () => {}, limit)
+
+    expect(delivered).toBe(limit)
+  })
+})

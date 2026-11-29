@@ -442,7 +442,7 @@ export class EventCursor {
     const ch = this.bus._getChannelData(channel)
     let delivered = 0
     try {
-      const max = limit ? Math.min(mb.len, limit) : mb.len
+      const max = limit === undefined ? mb.len : Math.min(mb.len, Math.max(0, limit))
       for (let i = 0; i < max; i++) {
         const seq = mb.buf[mb.head]
         mb.head = (mb.head + 1) & mb.mask
