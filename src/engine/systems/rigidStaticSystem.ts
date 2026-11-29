@@ -2,6 +2,7 @@ import type { EngineSystem } from '../types'
 import type { EventBus } from '../events/bus'
 import { publishCollisionV2, publishImpulse, publishWake, publishSleep, publishPick } from '../events/typed'
 import { advanceWithCCD } from '../ccd/engineStepper'
+import { pickBodyAtPoint } from '../physics/picking'
 import type { OBB as CcdObb, AABB as CcdAabb } from '../ccd/sweep'
 type CcdShape = CcdObb | CcdAabb
 type CcdObstacle = { id?: number; shape: CcdShape; velocity: { x: number; y: number } }
@@ -417,7 +418,6 @@ export class RigidStaticSystem implements EngineSystem {
   }
 
   pickAt(point: { x: number; y: number }) {
-    const { pickBodyAtPoint } = require('../physics/picking') as typeof import('../physics/picking')
     const candidates = this.bodies.map((b) => ({
       id: b.id,
       center: { x: b.center.x, y: b.center.y },
