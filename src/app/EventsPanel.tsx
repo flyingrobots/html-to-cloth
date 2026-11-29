@@ -9,8 +9,10 @@ const FLOAT_MIN_WIDTH = 360
 const FLOAT_MIN_HEIGHT = 240
 /** Height the event list always keeps, however much room the controls would like. */
 const LIST_MIN_HEIGHT = 96
-/** Pixels one arrow-key press grows or shrinks the floating panel by. */
+/** Pixels one arrow-key press moves, grows or shrinks the floating panel by. */
 const FLOAT_KEY_STEP = 16
+/** Closest a floating panel's top-left corner gets to the top and left edges of the page. */
+const FLOAT_EDGE_MARGIN = 8
 
 const EVENTS_TABS = ['stream', 'latest', 'stats', 'hud'] as const
 type EventsTab = (typeof EVENTS_TABS)[number]
@@ -209,7 +211,7 @@ export function EventsPanel({
       const dx = e.clientX - drag.startX
       const dy = e.clientY - drag.startY
       if (drag.kind === 'move') {
-        setFloatPos({ x: Math.max(8, drag.startPos.x + dx), y: Math.max(8, drag.startPos.y + dy) })
+        setFloatPos({ x: Math.max(FLOAT_EDGE_MARGIN, drag.startPos.x + dx), y: Math.max(FLOAT_EDGE_MARGIN, drag.startPos.y + dy) })
       } else if (drag.kind === 'resize') {
         setFloatSize({
           width: Math.max(FLOAT_MIN_WIDTH, drag.startW + dx),
@@ -257,6 +259,23 @@ export function EventsPanel({
       startH: floatSize.height,
       startPos: floatPos,
     }
+  }
+
+  /** Arrow keys on the focused move handle move the panel, with the same edge margin as the mouse. */
+  const moveFromKeyboard = (event: React.KeyboardEvent) => {
+    const steps: Record<string, { dx: number; dy: number }> = {
+      ArrowRight: { dx: FLOAT_KEY_STEP, dy: 0 },
+      ArrowLeft: { dx: -FLOAT_KEY_STEP, dy: 0 },
+      ArrowDown: { dx: 0, dy: FLOAT_KEY_STEP },
+      ArrowUp: { dx: 0, dy: -FLOAT_KEY_STEP },
+    }
+    const step = steps[event.key]
+    if (!step) return
+    event.preventDefault()
+    setFloatPos((pos) => ({
+      x: Math.max(FLOAT_EDGE_MARGIN, pos.x + step.dx),
+      y: Math.max(FLOAT_EDGE_MARGIN, pos.y + step.dy),
+    }))
   }
 
   /** Arrow keys on the focused grip resize the panel, with the same minimum size as the mouse. */
@@ -309,7 +328,20 @@ export function EventsPanel({
               <Button size="xs" variant={dock === 'right' ? 'filled' : 'light'} onClick={() => setDock('right')}>Dock R</Button>
               <Button size="xs" variant={dock === 'float' ? 'filled' : 'light'} onClick={() => setDock('float')}>Float</Button>
             </Group>
-            {floating ? <Text size="xs" c="dimmed">Drag here to move</Text> : null}
+            {floating ? (
+              <Text
+                size="xs"
+                c="dimmed"
+                component="span"
+                data-testid="events-panel-move-handle"
+                role="button"
+                tabIndex={0}
+                aria-label="Move events panel (drag, or arrow keys)"
+                onKeyDown={moveFromKeyboard}
+              >
+                Drag here to move
+              </Text>
+            ) : null}
           </Group>
           <Group gap="xs" wrap="wrap">
             <TextInput aria-label="Filter events" placeholder="Filter…" value={query} onChange={(e) => setQuery(e.currentTarget.value)} style={{ minWidth: 120 }} />

@@ -75,6 +75,34 @@ describe('Events panel (spec)', () => {
     expect(parseFloat(panel.style.height)).toBe(before.height + 40)
   })
 
+  it('floating: the move handle can be focused and moves the panel from the keyboard', async () => {
+    const panel = await openFloating()
+    const before = { left: parseFloat(panel.style.left), top: parseFloat(panel.style.top) }
+    const handle = screen.getByTestId('events-panel-move-handle')
+
+    handle.focus()
+    expect(document.activeElement).toBe(handle)
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    fireEvent.keyDown(handle, { key: 'ArrowDown' })
+
+    expect(parseFloat(panel.style.left)).toBeGreaterThan(before.left)
+    expect(parseFloat(panel.style.top)).toBeGreaterThan(before.top)
+  })
+
+  it('floating: keyboard movement stops at the same edge margin as a mouse drag', async () => {
+    const panel = await openFloating()
+    const handle = screen.getByTestId('events-panel-move-handle')
+
+    for (let i = 0; i < 20; i++) {
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+      fireEvent.keyDown(handle, { key: 'ArrowUp' })
+    }
+
+    // Oracle: a mouse drag keeps the panel 8 px from the top and left edges.
+    expect(parseFloat(panel.style.left)).toBe(8)
+    expect(parseFloat(panel.style.top)).toBe(8)
+  })
+
   it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
     await openFloating()
 
