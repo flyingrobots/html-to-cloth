@@ -1,5 +1,7 @@
 # Component Overview
 
+This diagram shows the cloth path only. For the engine as a whole (every system the controller registers, the order they run in, the event bus and the scene boundary) see [how a frame happens](architecture.md).
+
 ```mermaid
 flowchart LR
   subgraph UI[DOM & UI Layer]

@@ -1,5 +1,7 @@
 # Data Flow Notes
 
+These notes follow a cloth element through its life. For the order systems run in within a frame, the event bus and the scene boundary, see [how a frame happens](architecture.md).
+
 ## 1. Initialization
 
 1. **ClothSceneController** instantiates:

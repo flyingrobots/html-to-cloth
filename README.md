@@ -8,17 +8,21 @@ A portfolio playground that hides a WebGL cloth simulation beneath an accessible
 
 | Layer | Responsibilities | Source |
 | ----- | ---------------- | ------ |
-| UI / DOM | captures elements, handles pointer input, debug UI | `src/lib/clothSceneController.ts` + React components (Mantine) |
-| Render | applies camera snapshot to DOMToWebGL and renders each frame | `src/engine/render/worldRendererSystem.ts`, `src/lib/domToWebGL.ts` |
+| Controller | reads the page, listens for the pointer, owns the frame loop, registers every engine system | `src/lib/clothSceneController.ts` |
+| Debug UI | drawer, Events panel and sandbox toolbar (React, Mantine); outside the scene | `src/App.tsx`, `src/app/` |
+| Scene boundary | says which elements are outside the scene (ADR 0001) | `src/lib/sceneBoundary.ts`, `src/app/sceneBoundary.ts` |
+| Render | overlay systems move their gizmos, then the world renderer applies the camera snapshot and draws, last in every frame | `src/engine/render/`, `src/lib/domToWebGL.ts` |
 | Camera | spring camera with read-only snapshots | `src/engine/camera/CameraSystem.ts`, `src/engine/camera/CameraSpring.ts` |
-| Simulation | 3D cloth physics (bend, shear, air drag, wind), obstacle collisions, sleep/wake, scheduler | `src/lib/clothPhysics.ts`, `src/lib/simWorld.ts`, `src/lib/collisionSystem.ts` |
+| Cloth | 3D cloth physics (bend, shear, air drag, wind), obstacle collisions, sleep/wake, scheduler | `src/engine/systems/simulationSystem.ts`, `src/lib/clothPhysics.ts`, `src/lib/simWorld.ts`, `src/lib/collisionSystem.ts` |
+| Rigid bodies | boxes that fall, collide with static boxes and each other, sleep and wake | `src/engine/systems/physicsSystem.ts`, `src/engine/systems/rigidStaticSystem.ts` |
+| Events | fixed-size event bus read by overlays and the Events panel | `src/engine/events/` |
 | Fold shading | per-vertex light and shadow from surface normals | `src/lib/clothShading.ts` |
-| Engine | fixed-step loop & system ordering | `src/engine/simulationRunner.ts`, `src/engine/world.ts` |
+| Engine | fixed-step loop and system ordering by priority | `src/engine/simulationRunner.ts`, `src/engine/fixedStepLoop.ts`, `src/engine/world.ts` |
 | Entity | lightweight ECS tracking cloth body adapters | `src/engine/entity/` |
 
 Long-form docs live in:
 
-- [`docs/architecture.md`](docs/architecture.md) – layer overview, DI strategy, extension tips.
+- [`docs/architecture.md`](docs/architecture.md) – how a frame happens: the loop, the fifteen engine systems and their order, the event bus, world space and the scene boundary.
 - [`docs/components.md`](docs/components.md) – Mermaid component diagram.
 - [`docs/data-flow.md`](docs/data-flow.md) – step-by-step activation/update/offscreen flows.
 - [`docs/adr/`](docs/adr/) – architecture decision records, starting with [debug UI is outside the simulation](docs/adr/0001-debug-ui-is-outside-the-simulation.md).
