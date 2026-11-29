@@ -783,6 +783,22 @@ describe('ClothSceneController DOM integration', () => {
     webgl.dispose()
   })
 
+  it('keeps the overlay pointer cleared when the pointer leaves before the next frame is drawn', async () => {
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const state = webgl.getOverlayState()!
+
+    // The move is also queued on the event bus for the overlay to pick up on the next frame.
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 150 }))
+    window.dispatchEvent(new Event('pointerleave'))
+    // Draw a frame, which is when the queued move would be applied.
+    webgl.refreshOverlayDebug()
+
+    expect({ x: state.pointer.x, y: state.pointer.y }).toEqual({ x: 0, y: 0 })
+
+    webgl.dispose()
+  })
+
   it('updates overlay pointer state on pointer move and resets on leave', async () => {
     const webgl = new ClothSceneController()
     await webgl.init()

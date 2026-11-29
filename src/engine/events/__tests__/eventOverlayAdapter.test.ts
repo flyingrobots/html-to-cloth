@@ -103,3 +103,51 @@ describe('EventOverlayAdapter logged payloads', () => {
     expect(added?.payload).toBeNull()
   })
 })
+
+describe('EventOverlayAdapter.discardPendingPointer', () => {
+  const publishMove = (bus: EventBus, x: number, y: number) =>
+    bus.publish('frameBegin', EventIds.PointerMove, (w) => {
+      w.f32[0] = x
+      w.f32[1] = y
+    })
+
+  const setup = () => {
+    const bus = new EventBus({ capacity: 32, mailboxCapacity: 32 })
+    const overlay = new DebugOverlayState()
+    const log: EventLogEntry[] = []
+    const adapter = new EventOverlayAdapter({ bus, overlay, logSink: (batch) => log.push(...batch) })
+    return { bus, overlay, log, adapter }
+  }
+
+  it('does not apply a queued pointer move to the overlay once it has been discarded', () => {
+    const { bus, overlay, adapter } = setup()
+    publishMove(bus, 2, 1.5)
+
+    adapter.discardPendingPointer()
+    adapter.frameUpdate()
+
+    expect({ x: overlay.pointer.x, y: overlay.pointer.y }).toEqual({ x: 0, y: 0 })
+  })
+
+  it('still records the discarded move in the event log', () => {
+    const { bus, log, adapter } = setup()
+    publishMove(bus, 2, 1.5)
+
+    adapter.discardPendingPointer()
+    adapter.flush()
+
+    const moves = log.filter((entry) => entry.id === EventIds.PointerMove)
+    expect(moves.map((entry) => entry.payload)).toEqual([{ x: 2, y: 1.5 }])
+  })
+
+  it('applies a move that arrives after the discard', () => {
+    const { bus, overlay, adapter } = setup()
+    publishMove(bus, 2, 1.5)
+    adapter.discardPendingPointer()
+
+    publishMove(bus, 3, 4)
+    adapter.frameUpdate()
+
+    expect({ x: overlay.pointer.x, y: overlay.pointer.y }).toEqual({ x: 3, y: 4 })
+  })
+})

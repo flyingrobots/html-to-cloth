@@ -1301,7 +1301,9 @@ export class ClothSceneController {
     this.pointer.needsImpulse = false
     this.pointer.velocity.set(0, 0)
     this.overlayState?.pointer.set(0, 0)
-    // overlay pointer updated elsewhere
+    // A move published before the pointer left is still queued for the overlay; drop it, or the
+    // next frame would put the pointer back where it was.
+    this.eventOverlayAdapter?.discardPendingPointer()
   }
 
   /** Public helper for tests/debug panels to force overlay data (AABBs, pins) to refresh from the current world. */

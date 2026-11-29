@@ -76,6 +76,17 @@ export class EventOverlayAdapter implements EngineSystem {
     }
   }
 
+  /**
+   * Logs the pointer moves still queued without applying them to the overlay. Call when the
+   * pointer leaves the scene, so a move queued before it left cannot put the overlay pointer back.
+   */
+  discardPendingPointer(): void {
+    const now = performance.now()
+    this.cursor.read('frameBegin', (_h, r) => {
+      this.maybeBuffer('frameBegin', EventIds.PointerMove, { x: r.f32[0], y: r.f32[1] }, now)
+    })
+  }
+
   private maybeBuffer(ch: string, id: number, payload: unknown, ts: number) {
     this.buffer.push({ ch, id, payload, ts })
   }
