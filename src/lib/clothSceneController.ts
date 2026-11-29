@@ -743,6 +743,8 @@ export class ClothSceneController {
       const originalOpacity = element.style.opacity
 
       const clickHandler = (event: MouseEvent) => {
+        // A click on debug UI nested in the element is not a click on the scene (ADR 0001).
+        if (this.sceneBoundary.isOutside(event.target)) return
         event.preventDefault()
         this.activate(element, event)
       }
