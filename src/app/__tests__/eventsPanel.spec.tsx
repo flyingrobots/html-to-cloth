@@ -75,6 +75,34 @@ describe('Events panel (spec)', () => {
     expect(parseFloat(panel.style.height)).toBe(before.height + 40)
   })
 
+  it('floating: the corner grip can be focused and resizes the panel from the keyboard', async () => {
+    const panel = await openFloating()
+    const before = { width: parseFloat(panel.style.width), height: parseFloat(panel.style.height) }
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    grip.focus()
+    expect(document.activeElement).toBe(grip)
+    fireEvent.keyDown(grip, { key: 'ArrowRight' })
+    fireEvent.keyDown(grip, { key: 'ArrowDown' })
+
+    expect(parseFloat(panel.style.width)).toBeGreaterThan(before.width)
+    expect(parseFloat(panel.style.height)).toBeGreaterThan(before.height)
+  })
+
+  it('floating: keyboard resizing stops at the minimum size', async () => {
+    const panel = await openFloating()
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    // Oracle: the panel's minimum floating size is 360 by 240.
+    for (let i = 0; i < 100; i++) {
+      fireEvent.keyDown(grip, { key: 'ArrowLeft' })
+      fireEvent.keyDown(grip, { key: 'ArrowUp' })
+    }
+
+    expect(parseFloat(panel.style.width)).toBe(360)
+    expect(parseFloat(panel.style.height)).toBe(240)
+  })
+
   it('floating: the event list sits inside the panel instead of spilling below its background', async () => {
     const panel = await openFloating()
 

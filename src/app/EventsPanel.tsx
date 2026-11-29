@@ -7,6 +7,8 @@ import { EventIds } from '../engine/events/ids'
 /** Smallest floating panel that still shows its header controls and a few rows. */
 const FLOAT_MIN_WIDTH = 360
 const FLOAT_MIN_HEIGHT = 240
+/** Pixels one arrow-key press grows or shrinks the floating panel by. */
+const FLOAT_KEY_STEP = 16
 
 const EVENTS_TABS = ['stream', 'latest', 'stats', 'hud'] as const
 type EventsTab = (typeof EVENTS_TABS)[number]
@@ -253,6 +255,23 @@ export function EventsPanel({
     }
   }
 
+  /** Arrow keys on the focused grip resize the panel, with the same minimum size as the mouse. */
+  const resizeFromKeyboard = (event: React.KeyboardEvent) => {
+    const steps: Record<string, { dw: number; dh: number }> = {
+      ArrowRight: { dw: FLOAT_KEY_STEP, dh: 0 },
+      ArrowLeft: { dw: -FLOAT_KEY_STEP, dh: 0 },
+      ArrowDown: { dw: 0, dh: FLOAT_KEY_STEP },
+      ArrowUp: { dw: 0, dh: -FLOAT_KEY_STEP },
+    }
+    const step = steps[event.key]
+    if (!step) return
+    event.preventDefault()
+    setFloatSize((size) => ({
+      width: Math.max(FLOAT_MIN_WIDTH, size.width + step.dw),
+      height: Math.max(FLOAT_MIN_HEIGHT, size.height + step.dh),
+    }))
+  }
+
   // The panel is a column that clips its content: the header takes the height it needs (it wraps
   // when the panel is narrow) and the event list takes the rest, so nothing spills below the
   // panel's background.
@@ -466,8 +485,13 @@ export function EventsPanel({
         {floating ? (
           <div
             data-testid="events-panel-resize-handle"
-            aria-label="Resize events panel"
+            role="separator"
+            tabIndex={0}
+            aria-label="Resize events panel (arrow keys)"
+            aria-valuenow={floatSize.width}
+            aria-valuemin={FLOAT_MIN_WIDTH}
             onMouseDown={startDrag('resize')}
+            onKeyDown={resizeFromKeyboard}
             style={{
               position: 'absolute',
               right: 0,
