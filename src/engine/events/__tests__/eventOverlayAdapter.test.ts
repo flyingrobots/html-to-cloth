@@ -151,3 +151,26 @@ describe('EventOverlayAdapter.discardPendingPointer', () => {
     expect({ x: overlay.pointer.x, y: overlay.pointer.y }).toEqual({ x: 3, y: 4 })
   })
 })
+
+describe('EventOverlayAdapter flush on request', () => {
+  it('calls the log sink outside a bus read, so the sink may use the bus', () => {
+    const bus = new EventBus({ capacity: 32, mailboxCapacity: 32 })
+    const overlay = new DebugOverlayState()
+    let readingDuringSink: boolean | undefined
+    const adapter = new EventOverlayAdapter({
+      bus,
+      overlay,
+      logSink: () => {
+        readingDuringSink = bus._isReading()
+      },
+    })
+    bus.publish('frameEnd', EventIds.PerfRow, (w) => {
+      w.f32[0] = 16
+    })
+    bus.publish('immediate', EventIds.EventLogFlush, () => {})
+
+    adapter.frameUpdate()
+
+    expect(readingDuringSink).toBe(false)
+  })
+})

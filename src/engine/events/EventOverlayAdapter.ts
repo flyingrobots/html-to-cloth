@@ -65,10 +65,13 @@ export class EventOverlayAdapter implements EngineSystem {
     this.cursor.read('fixedEnd', bufferFrom('fixedEnd'))
     this.cursor.read('frameEnd', bufferFrom('frameEnd'))
 
-    // Flush on explicit request
+    // Flush on explicit request. The flush runs after the read returns: the bus allows one read at
+    // a time, so a sink called from inside a read could not read the bus itself.
+    let flushRequested = false
     this.cursor.read('immediate', (h) => {
-      if (h.id === EventIds.EventLogFlush) this.flush()
+      if (h.id === EventIds.EventLogFlush) flushRequested = true
     })
+    if (flushRequested) this.flush()
 
     // Periodic flush (1s) to avoid unbounded growth
     if (this.buffer.length > 0 && now - this.lastFlush > 1000) {
