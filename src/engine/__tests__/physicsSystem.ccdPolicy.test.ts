@@ -4,8 +4,7 @@ import { EventBus } from '../events/bus'
 import { PhysicsSystem } from '../systems/physicsSystem'
 
 /**
- * Failing spec: CCD policy should gate CCD by speed and allow per-body override.
- * Current PhysicsSystem lacks CCD, so fast bodies tunnel and no events are emitted.
+ * CCD policy: CCD is gated by speed and can be overridden per body.
  */
 describe('PhysicsSystem CCD policy', () => {
   it('applies CCD to fast bodies and leaves slow bodies on SAT path', () => {
