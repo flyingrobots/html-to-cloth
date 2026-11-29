@@ -21,6 +21,7 @@ Long-form docs live in:
 - [`docs/architecture.md`](docs/architecture.md) – layer overview, DI strategy, extension tips.
 - [`docs/components.md`](docs/components.md) – Mermaid component diagram.
 - [`docs/data-flow.md`](docs/data-flow.md) – step-by-step activation/update/offscreen flows.
+- [`docs/adr/`](docs/adr/) – architecture decision records, starting with [debug UI is outside the simulation](docs/adr/0001-debug-ui-is-outside-the-simulation.md).
 - Generated API docs (`npm run docs:api`) end up in `docs/api/`.
 
 ## Getting Started

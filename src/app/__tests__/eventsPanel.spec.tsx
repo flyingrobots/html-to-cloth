@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../../App'
 
@@ -26,6 +26,170 @@ describe('Events panel (spec)', () => {
     // Toggle closed with modifier + E
     await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
     expect(screen.queryByText('Events')).toBeNull()
+  })
+
+  const openFloating = async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+    await user.click(await screen.findByRole('button', { name: 'Float' }))
+    return screen.getByTestId('events-panel')
+  }
+
+  it('floating: dragging the header moves the panel by the drag distance', async () => {
+    const panel = await openFloating()
+    const before = { left: parseFloat(panel.style.left), top: parseFloat(panel.style.top) }
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 300, clientY: 150 })
+    fireEvent.mouseUp(window)
+
+    expect(parseFloat(panel.style.left)).toBe(before.left + 100)
+    expect(parseFloat(panel.style.top)).toBe(before.top + 50)
+
+    // The drag ended with the mouse-up, so further movement leaves the panel alone.
+    fireEvent.mouseMove(window, { clientX: 900, clientY: 900 })
+    expect(parseFloat(panel.style.left)).toBe(before.left + 100)
+  })
+
+  it('floating: pressing a button in the header does not start a drag', async () => {
+    const panel = await openFloating()
+    const left = panel.style.left
+
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Float' }), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 300, clientY: 150 })
+    fireEvent.mouseUp(window)
+
+    expect(panel.style.left).toBe(left)
+  })
+
+  it('floating: dragging the corner grip resizes the panel', async () => {
+    const panel = await openFloating()
+    const before = { width: parseFloat(panel.style.width), height: parseFloat(panel.style.height) }
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-resize-handle'), { clientX: 500, clientY: 500 })
+    fireEvent.mouseMove(window, { clientX: 560, clientY: 540 })
+    fireEvent.mouseUp(window)
+
+    expect(parseFloat(panel.style.width)).toBe(before.width + 60)
+    expect(parseFloat(panel.style.height)).toBe(before.height + 40)
+  })
+
+  it('floating: a drag or resize captures the pointer, so its moves never reach the scene behind', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md: the scene ignores a pointer whose
+    // target is debug UI. Capture keeps the target on the handle while the pointer is outside it.
+    await openFloating()
+    const captured: Array<{ testId: string | undefined; pointerId: number }> = []
+    const original = Element.prototype.setPointerCapture
+    Element.prototype.setPointerCapture = function (this: Element, pointerId: number) {
+      captured.push({ testId: (this as HTMLElement).dataset.testid, pointerId })
+    }
+    try {
+      fireEvent.pointerDown(screen.getByTestId('events-panel-resize-handle'), { pointerId: 7, button: 0 })
+      fireEvent.pointerDown(screen.getByTestId('events-panel-drag-handle'), { pointerId: 8, button: 0 })
+      // Pressing a button in the header is not a drag, so it must not capture.
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Float' }), { pointerId: 9, button: 0 })
+    } finally {
+      Element.prototype.setPointerCapture = original
+    }
+
+    expect(captured).toEqual([
+      { testId: 'events-panel-resize-handle', pointerId: 7 },
+      { testId: 'events-panel-drag-handle', pointerId: 8 },
+    ])
+  })
+
+  it('floating: a drag left unfinished when the panel closes does not resume when it reopens', async () => {
+    const panel = await openFloating()
+    const user = userEvent.setup()
+    const left = panel.style.left
+
+    // Press on the header, then close the panel before releasing; the release is never seen.
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+    fireEvent.mouseUp(window)
+    await user.keyboard(`{${modKey()}>}e{/${modKey()}}`)
+
+    fireEvent.mouseMove(window, { clientX: 400, clientY: 300 })
+
+    expect(screen.getByTestId('events-panel').style.left).toBe(left)
+  })
+
+  it('floating: a drag is dropped when the window loses focus', async () => {
+    const panel = await openFloating()
+    const left = panel.style.left
+
+    fireEvent.mouseDown(screen.getByTestId('events-panel-drag-handle'), { clientX: 200, clientY: 100 })
+    fireEvent.blur(window)
+    fireEvent.mouseMove(window, { clientX: 400, clientY: 300 })
+
+    expect(panel.style.left).toBe(left)
+  })
+
+  it('floating: the resize grip reports a valid range and both dimensions to assistive technology', async () => {
+    await openFloating()
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    const now = Number(grip.getAttribute('aria-valuenow'))
+    const min = Number(grip.getAttribute('aria-valuemin'))
+    const max = Number(grip.getAttribute('aria-valuemax'))
+    expect(min).toBeLessThanOrEqual(now)
+    expect(now).toBeLessThanOrEqual(max)
+    // Oracle: the panel opens floating at 620 by 460.
+    expect(grip.getAttribute('aria-valuetext')).toBe('620 by 460 pixels')
+  })
+
+  it('floating: the controls scroll instead of squeezing the event list out of a small panel', async () => {
+    await openFloating()
+
+    // jsdom does no layout, so this pins the rule that does the work: the controls may take at
+    // most the panel's height less 96 px, and scroll past that, which leaves the list 96 px.
+    const controls = screen.getByTestId('events-panel-controls')
+    expect(controls.style.maxHeight).toBe('calc(100% - 96px)')
+    expect(controls.style.overflowY).toBe('auto')
+    expect(controls.contains(screen.getByRole('button', { name: 'Float' }))).toBe(true)
+    expect(controls.contains(screen.getByTestId('events-panel-list'))).toBe(false)
+  })
+
+  it('floating: the corner grip can be focused and resizes the panel from the keyboard', async () => {
+    const panel = await openFloating()
+    const before = { width: parseFloat(panel.style.width), height: parseFloat(panel.style.height) }
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    grip.focus()
+    expect(document.activeElement).toBe(grip)
+    fireEvent.keyDown(grip, { key: 'ArrowRight' })
+    fireEvent.keyDown(grip, { key: 'ArrowDown' })
+
+    expect(parseFloat(panel.style.width)).toBeGreaterThan(before.width)
+    expect(parseFloat(panel.style.height)).toBeGreaterThan(before.height)
+  })
+
+  it('floating: keyboard resizing stops at the minimum size', async () => {
+    const panel = await openFloating()
+    const grip = screen.getByTestId('events-panel-resize-handle')
+
+    // Oracle: the panel's minimum floating size is 360 by 240. From 620 by 460 in 16 px steps,
+    // 17 presses reach the minimum width and 14 the minimum height; 20 also presses at the limit.
+    for (let i = 0; i < 20; i++) {
+      fireEvent.keyDown(grip, { key: 'ArrowLeft' })
+      fireEvent.keyDown(grip, { key: 'ArrowUp' })
+    }
+
+    expect(parseFloat(panel.style.width)).toBe(360)
+    expect(parseFloat(panel.style.height)).toBe(240)
+  })
+
+  it('floating: the event list sits inside the panel instead of spilling below its background', async () => {
+    const panel = await openFloating()
+
+    // The panel is a column that clips its content; the list takes whatever height is left over.
+    expect(panel.style.display).toBe('flex')
+    expect(panel.style.flexDirection).toBe('column')
+    expect(panel.style.overflow).toBe('hidden')
+    const list = screen.getByTestId('events-panel-list')
+    expect(list.style.flexGrow).toBe('1')
+    expect(list.style.minHeight).toBe('0')
   })
 
   it('shows the HUD readout when the HUD tab is selected', async () => {

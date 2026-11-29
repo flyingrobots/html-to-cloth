@@ -236,6 +236,7 @@ vi.mock('../clothPhysics', () => {
 })
 
 import { ClothSceneController } from '../clothSceneController'
+import { createSceneBoundary } from '../sceneBoundary'
 
 const getSimulationRunner = () => {
   const instance = simulationRunnerMocks.instances.at(-1)
@@ -574,6 +575,135 @@ describe('ClothSceneController DOM integration', () => {
     // Simulation runner should have been ticked at least once via the animate loop.
     const runner = getSimulationRunner()
     expect(runner.update).toHaveBeenCalled()
+
+    webgl.dispose()
+  })
+
+  it('does not turn marked elements inside debug UI into cloth or static bodies', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    const panel = document.createElement('div')
+    panel.setAttribute('data-physics-ignore', '')
+    panel.innerHTML = '<button id="panel-cloth" class="cloth-enabled">Pause</button><textarea id="panel-floor" class="rigid-static"></textarea>'
+    document.body.appendChild(panel)
+
+    const webgl = new ClothSceneController()
+    await webgl.init()
+
+    const prepared = poolMocks.prepare.mock.calls.map((call) => (call[0] as HTMLElement).id)
+    expect(prepared).toEqual(['cta'])
+    const statics = collisionMocks.addStaticBody.mock.calls.map((call) => (call[0] as HTMLElement).id)
+    expect(statics).not.toContain('panel-floor')
+
+    webgl.dispose()
+  })
+
+  it('ignores the pointer while it is over debug UI, so panels never push or wake the simulation', async () => {
+    // The application tells the controller what else is outside the scene (here, a portal).
+    const webgl = new ClothSceneController({ sceneBoundary: createSceneBoundary({ ignore: ['[data-portal]'] }) })
+    await webgl.init()
+    const pointer = (webgl as any).pointer as { active: boolean; needsImpulse: boolean }
+    const simulation = getSimulationSystem()
+    // Two kinds of debug UI: an element carrying the marker, and one the application named.
+    const panel = document.createElement('div')
+    panel.setAttribute('data-physics-ignore', '')
+    const portal = document.createElement('div')
+    portal.setAttribute('data-portal', 'true')
+    const button = document.createElement('button')
+    portal.appendChild(button)
+    document.body.append(panel, portal)
+
+    // Move over the page first, so there is live pointer state to drop.
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200 }))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 260, clientY: 220 }))
+    expect(pointer.active).toBe(true)
+    simulation.notifyPointer.mockClear()
+
+    for (const target of [panel, button]) {
+      target.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 240, bubbles: true }))
+      target.dispatchEvent(new PointerEvent('pointermove', { clientX: 360, clientY: 260, bubbles: true }))
+      target.dispatchEvent(new PointerEvent('pointerup', { clientX: 360, clientY: 260, bubbles: true }))
+    }
+
+    expect(simulation.notifyPointer).not.toHaveBeenCalled()
+    expect(pointer.active).toBe(false)
+    expect(pointer.needsImpulse).toBe(false)
+
+    webgl.dispose()
+  })
+
+  it('does not activate a cloth element when the click lands on debug UI inside it', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const cta = document.getElementById('cta') as HTMLElement
+    const control = document.createElement('span')
+    control.setAttribute('data-physics-ignore', '')
+    cta.appendChild(control)
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    control.dispatchEvent(click)
+
+    expect(clothMocks.instances).toHaveLength(0)
+    // The control keeps its own default behaviour.
+    expect(click.defaultPrevented).toBe(false)
+
+    webgl.dispose()
+  })
+
+  it('still activates a cloth element when the click lands on ordinary content inside it', async () => {
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const cta = document.getElementById('cta') as HTMLElement
+    const label = document.createElement('span')
+    cta.appendChild(label)
+
+    label.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+
+    expect(clothMocks.instances).toHaveLength(1)
+
+    webgl.dispose()
+  })
+
+  it('drops a static body on resync once its element is outside the scene, and restores it when it returns', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    document.body.innerHTML = '<main class="demo"><textarea id="floor" class="rigid-static"></textarea></main>'
+    const floor = document.getElementById('floor') as HTMLElement
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const addedSinceClear = () => collisionMocks.addStaticBody.mock.calls.map((call) => (call[0] as HTMLElement).id)
+
+    collisionMocks.addStaticBody.mockClear()
+    collisionMocks.clear.mockClear()
+    floor.setAttribute('data-physics-ignore', '')
+    webgl.resyncStaticDomBodies()
+
+    // Every static body was dropped and the floor, now outside the scene, was not added back.
+    expect(collisionMocks.clear).toHaveBeenCalledTimes(1)
+    expect(addedSinceClear()).toEqual([])
+
+    floor.removeAttribute('data-physics-ignore')
+    webgl.resyncStaticDomBodies()
+
+    expect(addedSinceClear()).toEqual(['floor'])
+
+    webgl.dispose()
+  })
+
+  it('does not run a rigid-body pick when the pointer is released over debug UI', async () => {
+    // docs/adr/0001-debug-ui-is-outside-the-simulation.md
+    const webgl = new ClothSceneController()
+    await webgl.init()
+    const pickAt = vi.spyOn(webgl.getPhysicsSystem()!, 'pickAt')
+    const panel = document.createElement('div')
+    panel.setAttribute('data-physics-ignore', '')
+    document.body.appendChild(panel)
+
+    panel.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, clientY: 240, bubbles: true }))
+    expect(pickAt).not.toHaveBeenCalled()
+
+    // A release over the page itself still picks.
+    document.body.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, clientY: 240, bubbles: true }))
+    expect(pickAt).toHaveBeenCalledTimes(1)
 
     webgl.dispose()
   })

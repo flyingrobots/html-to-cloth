@@ -1,3 +1,4 @@
+import { createSceneBoundary, type SceneBoundary } from '../../lib/sceneBoundary'
 export type PhysicsType = 'cloth' | 'rigid-dynamic' | 'rigid-static'
 
 export type PhysicsAttrs = {
@@ -28,9 +29,15 @@ export type RegistryEvent =
 export class PhysicsRegistry {
   private map = new Map<HTMLElement, PhysicsDescriptor>()
   private listeners = new Set<(e: RegistryEvent) => void>()
+  private readonly boundary: SceneBoundary
+
+  constructor(options: { boundary?: SceneBoundary } = {}) {
+    this.boundary = options.boundary ?? createSceneBoundary()
+  }
 
   discover(root: Document | HTMLElement = document) {
-    const nodes = Array.from((root as Document).querySelectorAll?.('*') ?? []) as HTMLElement[]
+    // Elements outside the scene boundary never become bodies (ADR 0001).
+    const nodes = this.boundary.elements(root, '*')
     for (const el of nodes) {
       const desc = this.describe(el)
       if (!desc) continue
@@ -44,9 +51,9 @@ export class PhysicsRegistry {
         this.emit({ type: 'registry:update', previous: prev, current: desc })
       }
     }
-    // removals
+    // removals: elements that left the page, or that are now outside the scene boundary
     for (const [el, prev] of Array.from(this.map.entries())) {
-      if (!root.contains(el)) {
+      if (!root.contains(el) || this.boundary.isOutside(el)) {
         this.map.delete(el)
         this.emit({ type: 'registry:remove', previous: prev })
       }
