@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { EventBus } from '../../events/bus'
+import { EventIds } from '../../events/ids'
 import { RigidStaticSystem, type RigidBody } from '../rigidStaticSystem'
 
 /**
@@ -28,7 +29,7 @@ const makeScene = () => {
   const leader = body(2, 1, 5, false)
   system.addBody(chaser)
   system.addBody(leader)
-  return { system, chaser }
+  return { bus, system, chaser }
 }
 
 describe('RigidStaticSystem CCD against a moving body', () => {
@@ -40,5 +41,16 @@ describe('RigidStaticSystem CCD against a moving body', () => {
     // Oracle: the faces start 0.8 apart and close at 10 - 5 = 5 m/s, so they meet after 0.16 s.
     // By then the chaser, moving at 10 m/s, has travelled 1.6.
     expect(chaser.center.x).toBeCloseTo(1.6, 3)
+  })
+
+  it('names the body that was hit in the collision event', () => {
+    const { bus, system } = makeScene()
+    const cursor = bus.subscribe('test', [{ channel: 'fixedEnd', ids: [EventIds.CollisionV2] }])
+
+    system.fixedUpdate(DT)
+
+    const pairs: Array<{ a: number; b: number }> = []
+    cursor.read('fixedEnd', (_h, r) => pairs.push({ a: r.u32[0], b: r.u32[1] }))
+    expect(pairs).toEqual([{ a: 1, b: 2 }])
   })
 })
