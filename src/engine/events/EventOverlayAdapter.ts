@@ -1,5 +1,5 @@
 import type { EngineSystem } from '../types'
-import type { EventBus } from './bus'
+import type { EventBus, EventHeaderView, EventReader } from './bus'
 import { EventIds } from './ids'
 import type { DebugOverlayState } from '../render/DebugOverlayState'
 
@@ -32,7 +32,9 @@ export class EventOverlayAdapter implements EngineSystem {
     this.priority = 9
     this.cursor = this.bus.subscribe('overlay', [
       { channel: 'frameBegin', ids: [EventIds.PointerMove] },
-      { channel: 'frameEnd', ids: [EventIds.PerfRow, EventIds.CollisionV2, EventIds.Sleep, EventIds.Wake, EventIds.CcdHit, EventIds.RegistryAdd, EventIds.RegistryUpdate, EventIds.RegistryRemove] },
+      // Channels match the publishers: the fixed step emits collisions, sleeps, wakes and CCD hits.
+      { channel: 'fixedEnd', ids: [EventIds.CollisionV2, EventIds.Sleep, EventIds.Wake, EventIds.CcdHit] },
+      { channel: 'frameEnd', ids: [EventIds.PerfRow, EventIds.RegistryAdd, EventIds.RegistryUpdate, EventIds.RegistryRemove] },
       { channel: 'immediate', ids: [EventIds.EventLogFlush] },
     ])
   }
@@ -47,20 +49,21 @@ export class EventOverlayAdapter implements EngineSystem {
       this.maybeBuffer('frameBegin', EventIds.PointerMove, { x, y }, now)
     })
 
-    this.cursor.read('frameEnd', (h, r) => {
+    const bufferFrom = (ch: 'fixedEnd' | 'frameEnd') => (h: EventHeaderView, r: EventReader) => {
       // capture small payloads where possible
       let payload: unknown = null
       if (h.id === EventIds.PerfRow) {
         payload = { ms: r.f32[0] }
       } else if (h.id === EventIds.CollisionV2) {
-        payload = { a: r.i32[0], b: r.i32[1] }
+        payload = { a: r.u32[0], b: r.u32[1] }
       } else if (h.id === EventIds.CcdHit) {
         payload = { t: r.f32[0], nx: r.f32[1], ny: r.f32[2] }
-      } else if (h.id === EventIds.RegistryAdd || h.id === EventIds.RegistryUpdate || h.id === EventIds.RegistryRemove) {
-        payload = { entity: r.i32[0] }
       }
-      this.maybeBuffer('frameEnd', h.id, payload, now)
-    })
+      // Registry events carry no payload (see publishRegistryEvent); they stay null.
+      this.maybeBuffer(ch, h.id, payload, now)
+    }
+    this.cursor.read('fixedEnd', bufferFrom('fixedEnd'))
+    this.cursor.read('frameEnd', bufferFrom('frameEnd'))
 
     // Flush on explicit request
     this.cursor.read('immediate', (h) => {
